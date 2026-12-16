@@ -1,0 +1,4 @@
+[package]
+name = "emulatorverse-core"
+version.workspace = true
+edition.workspace = true

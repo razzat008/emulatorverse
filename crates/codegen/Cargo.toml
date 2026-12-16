@@ -1,0 +1,4 @@
+[package]
+name = "emulatorverse-codegen"
+version.workspace = true
+edition.workspace = true

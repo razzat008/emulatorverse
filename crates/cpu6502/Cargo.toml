@@ -1,0 +1,4 @@
+[package]
+name = "emulatorverse-cpu6502"
+version.workspace = true
+edition.workspace = true

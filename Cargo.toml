@@ -1,0 +1,16 @@
+[workspace]
+members = [
+    "crates/core",
+    "crates/spec",
+    "crates/codegen",
+    "crates/cpu6502-reference",
+    "crates/cpu6502",
+    "crates/devices",
+    "machines/toy",
+    "machines/nes",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"

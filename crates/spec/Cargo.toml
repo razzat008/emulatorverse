@@ -1,0 +1,4 @@
+[package]
+name = "emulatorverse-spec"
+version.workspace = true
+edition.workspace = true

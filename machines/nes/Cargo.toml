@@ -1,0 +1,4 @@
+[package]
+name = "emulatorverse-machine-nes"
+version.workspace = true
+edition.workspace = true

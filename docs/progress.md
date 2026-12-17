@@ -32,4 +32,16 @@
 
 - `docs/spec-design.md` was reviewed and approved by the human owner on 2026-12-17.
 - The accepted grammar boundary and alternatives are recorded in `docs/decisions.md`.
-- Phase 2 complete; parser work may begin.
+- Phase 2 complete.
+
+## Phase 3: Spec parser and data model
+
+- `crates/spec` parses the approved declaration grammar into typed address, cycle-profile, operation, opcode, undocumented-table, and overlay models.
+- The checked-in `specs/6502.spec` base file parses, including the supported variant feature overlays.
+- Parser diagnostics include source path, line, and column. Validation rejects duplicate declarations/opcodes, unknown references, invalid access/profile combinations, invalid branches, and unsupported overlay operations.
+- Canonical pretty-print round-trips are covered by tests.
+- Validation passed:
+  - `cargo test --workspace --all-features` (29 tests passed, including 6 spec-parser/model tests)
+  - `cargo clippy -p emulatorverse-spec --all-targets -- -D warnings`
+  - `cargo fmt --all -- --check`
+- Phase 3 complete.

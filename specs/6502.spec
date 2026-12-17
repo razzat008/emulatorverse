@@ -5,9 +5,27 @@ mode abs_x_read = absolute_index(X) {
     rmw: invalid;
 }
 
+mode immediate = immediate {
+    read: standard;
+    write: invalid;
+    rmw: invalid;
+}
+
+mode zero_page = zero_page {
+    read: standard;
+    write: standard;
+    rmw: read_modify_write;
+}
+
 mode indirect_y = zero_page_pointer_index(Y) {
     read: page_cross_penalty;
     write: always_dummy;
+    rmw: invalid;
+}
+
+mode implied = implied {
+    read: standard;
+    write: invalid;
     rmw: invalid;
 }
 
@@ -54,11 +72,26 @@ op JMP_IND : control {
     flags: [];
 }
 
+op PHA : control {
+    semantics: push_accumulator;
+    flags: [];
+}
+
+op PLA : control {
+    semantics: pull_accumulator;
+    flags: [N, Z];
+}
+
 opcode 0xBD = LDA abs_x_read cycles 4;
+opcode 0xA9 = LDA immediate cycles 2;
+opcode 0x85 = STA zero_page cycles 3;
+opcode 0xE6 = INC zero_page cycles 5;
+opcode 0xD0 = BNE relative cycles 2;
+opcode 0x48 = PHA implied cycles 3;
+opcode 0x68 = PLA implied cycles 4;
+opcode 0x6C = JMP_IND indirect cycles 5;
 opcode 0x91 = STA indirect_y cycles 6;
 opcode 0xF6 = INC zp_x cycles 6;
-opcode 0xD0 = BNE relative cycles 2;
-opcode 0x6C = JMP_IND indirect cycles 5;
 
 table undocumented {
     # Opt-in examples only; this table is not merged into the base table.

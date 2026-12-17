@@ -71,6 +71,7 @@ pub enum CycleProfile {
     Standard,
     PageCrossPenalty,
     AlwaysDummy,
+    ReadModifyWrite,
     IndexingDummyThenOldAndNewWrite,
     Branch,
     Named(String),
@@ -267,6 +268,7 @@ fn format_profile(profile: &CycleProfile) -> String {
         CycleProfile::Standard => "standard".into(),
         CycleProfile::PageCrossPenalty => "page_cross_penalty".into(),
         CycleProfile::AlwaysDummy => "always_dummy".into(),
+        CycleProfile::ReadModifyWrite => "read_modify_write".into(),
         CycleProfile::IndexingDummyThenOldAndNewWrite => {
             "indexing_dummy_then_old_and_new_write".into()
         }
@@ -530,6 +532,7 @@ fn validate_opcode<'a>(
         AccessCategory::ReadModifyWrite => matches!(
             profile,
             CycleProfile::Standard
+                | CycleProfile::ReadModifyWrite
                 | CycleProfile::IndexingDummyThenOldAndNewWrite
                 | CycleProfile::Named(_)
         ),
@@ -949,6 +952,7 @@ impl Parser<'_> {
             "standard" => CycleProfile::Standard,
             "page_cross_penalty" => CycleProfile::PageCrossPenalty,
             "always_dummy" => CycleProfile::AlwaysDummy,
+            "read_modify_write" => CycleProfile::ReadModifyWrite,
             "indexing_dummy_then_old_and_new_write" => {
                 CycleProfile::IndexingDummyThenOldAndNewWrite
             }
@@ -1137,10 +1141,15 @@ overlay 2a03 on 6502 {
     #[test]
     fn checked_in_base_spec_parses() {
         let spec = parse("specs/6502.spec", include_str!("../../../specs/6502.spec")).unwrap();
-        assert_eq!(spec.opcodes.len(), 5);
+        assert_eq!(spec.opcodes.len(), 10);
         assert_eq!(spec.overlays.len(), 3);
+        let indirect_y = spec
+            .modes
+            .iter()
+            .find(|mode| mode.name == "indirect_y")
+            .unwrap();
         assert_eq!(
-            spec.modes[1].address,
+            indirect_y.address,
             AddressRule::ZeroPagePointerIndex(Register::Y)
         );
     }

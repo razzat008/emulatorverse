@@ -2,3 +2,13 @@
 name = "emulatorverse-cpu6502"
 version.workspace = true
 edition.workspace = true
+
+[dependencies]
+emulatorverse-core = { path = "../core" }
+
+[build-dependencies]
+emulatorverse-codegen = { path = "../codegen" }
+emulatorverse-spec = { path = "../spec" }
+
+[dev-dependencies]
+emulatorverse-cpu6502-reference = { path = "../cpu6502-reference" }

@@ -45,3 +45,14 @@
   - `cargo clippy -p emulatorverse-spec --all-targets -- -D warnings`
   - `cargo fmt --all -- --check`
 - Phase 3 complete.
+
+## Phase 4: Generated CPU bootstrap
+
+- `emulatorverse-cpu6502` uses its build script to parse checked-in `specs/6502.spec` and generate a local Rust dispatch through `emulatorverse-codegen`; no network or runtime generator is used.
+- The generated bootstrap covers immediate LDA, zero-page STA and INC, BNE, PHA/PLA, and NMOS indirect JMP.
+- Generated arms carry source-spec locations. Snapshot tests cover generated output; differential tests compare registers, status, memory, cycles, and ordered bus traces against the reference CPU, including a seeded instruction stream.
+- Validation passed:
+  - `cargo test --workspace --all-features`
+  - `cargo clippy --workspace --all-targets --all-features -- -D warnings`
+  - `cargo fmt --all -- --check`
+- Phase 4 complete.

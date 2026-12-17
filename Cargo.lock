@@ -5,6 +5,9 @@ version = 4
 [[package]]
 name = "emulatorverse-codegen"
 version = "0.1.0"
+dependencies = [
+ "emulatorverse-spec",
+]
 
 [[package]]
 name = "emulatorverse-core"
@@ -13,6 +16,12 @@ version = "0.1.0"
 [[package]]
 name = "emulatorverse-cpu6502"
 version = "0.1.0"
+dependencies = [
+ "emulatorverse-codegen",
+ "emulatorverse-core",
+ "emulatorverse-cpu6502-reference",
+ "emulatorverse-spec",
+]
 
 [[package]]
 name = "emulatorverse-cpu6502-reference"

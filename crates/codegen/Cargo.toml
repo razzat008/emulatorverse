@@ -2,3 +2,6 @@
 name = "emulatorverse-codegen"
 version.workspace = true
 edition.workspace = true
+
+[dependencies]
+emulatorverse-spec = { path = "../spec" }

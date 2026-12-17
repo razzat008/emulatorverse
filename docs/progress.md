@@ -38,10 +38,10 @@
 
 - `crates/spec` parses the approved declaration grammar into typed address, cycle-profile, operation, opcode, undocumented-table, and overlay models.
 - The checked-in `specs/6502.spec` base file parses, including the supported variant feature overlays.
-- Parser diagnostics include source path, line, and column. Validation rejects duplicate declarations/opcodes, unknown references, invalid access/profile combinations, invalid branches, and unsupported overlay operations.
+- Parser diagnostics include source path, line, and column. Validation rejects duplicate declarations/opcodes, unknown references, invalid access/profile combinations, invalid branches, and unsupported overlay operations. Overlay changes resolve against the declared parent variant, including inherited additions and removals.
 - Canonical pretty-print round-trips are covered by tests.
 - Validation passed:
-  - `cargo test --workspace --all-features` (29 tests passed, including 6 spec-parser/model tests)
+  - `cargo test --workspace --all-features` (31 tests passed, including 8 spec-parser/model tests)
   - `cargo clippy -p emulatorverse-spec --all-targets -- -D warnings`
   - `cargo fmt --all -- --check`
 - Phase 3 complete.

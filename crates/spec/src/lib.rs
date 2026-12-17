@@ -332,74 +332,152 @@ fn validate(spec: &CpuSpec) -> Result<(), SpecError> {
     for opcode in spec.opcodes.iter().chain(&spec.undocumented_opcodes) {
         validate_opcode(opcode, &modes, &operations)?;
     }
-    let mut overlays = BTreeSet::new();
+    check_opcode_uniqueness(&spec.opcodes)?;
+    check_opcode_uniqueness(&spec.undocumented_opcodes)?;
+    let mut overlay_by_name = BTreeMap::new();
     for overlay in &spec.overlays {
-        if !overlays.insert(overlay.name.as_str()) {
+        if overlay.name == "6502" {
+            return Err(error(&overlay.location, "overlay name '6502' is reserved"));
+        }
+        if overlay_by_name
+            .insert(overlay.name.as_str(), overlay)
+            .is_some()
+        {
             return Err(error(
                 &overlay.location,
                 format!("duplicate overlay '{}'", overlay.name),
             ));
         }
-        let mut overlay_opcodes = BTreeMap::new();
-        for change in &overlay.changes {
-            match change {
-                OverlayChange::Add(opcode) | OverlayChange::Replace(opcode) => {
-                    validate_opcode(opcode, &modes, &operations)?;
-                    let is_replace = matches!(change, OverlayChange::Replace(_));
-                    if overlay_opcodes
-                        .insert(opcode.byte, (is_replace, &opcode.location))
-                        .is_some()
-                    {
-                        return Err(error(
-                            &opcode.location,
-                            format!(
-                                "overlay changes opcode 0x{:02X} more than once",
-                                opcode.byte
-                            ),
-                        ));
-                    }
-                    if is_replace && !spec.opcodes.iter().any(|base| base.byte == opcode.byte) {
-                        return Err(error(
-                            &opcode.location,
-                            format!("cannot replace missing base opcode 0x{:02X}", opcode.byte),
-                        ));
-                    }
-                    if !is_replace && spec.opcodes.iter().any(|base| base.byte == opcode.byte) {
-                        return Err(error(
-                            &opcode.location,
-                            format!("cannot add existing base opcode 0x{:02X}", opcode.byte),
-                        ));
-                    }
+    }
+
+    let mut resolved = BTreeMap::new();
+    let mut resolving = BTreeSet::new();
+    for overlay in &spec.overlays {
+        resolve_overlay(
+            overlay,
+            &spec.opcodes,
+            &overlay_by_name,
+            &modes,
+            &operations,
+            &mut resolved,
+            &mut resolving,
+        )?;
+    }
+    Ok(())
+}
+
+fn resolve_overlay(
+    overlay: &VariantOverlay,
+    root_opcodes: &[OpcodeDecl],
+    overlays: &BTreeMap<&str, &VariantOverlay>,
+    modes: &BTreeMap<&str, &ModeDecl>,
+    operations: &BTreeMap<&str, &OperationDecl>,
+    resolved: &mut BTreeMap<String, BTreeMap<u8, OpcodeDecl>>,
+    resolving: &mut BTreeSet<String>,
+) -> Result<BTreeMap<u8, OpcodeDecl>, SpecError> {
+    if let Some(opcodes) = resolved.get(&overlay.name) {
+        return Ok(opcodes.clone());
+    }
+    if !resolving.insert(overlay.name.clone()) {
+        return Err(error(
+            &overlay.location,
+            format!("cyclic variant inheritance involving '{}'", overlay.name),
+        ));
+    }
+
+    let mut effective = if overlay.base == "6502" {
+        root_opcodes
+            .iter()
+            .cloned()
+            .map(|opcode| (opcode.byte, opcode))
+            .collect()
+    } else {
+        let parent = overlays.get(overlay.base.as_str()).ok_or_else(|| {
+            error(
+                &overlay.location,
+                format!("unknown base variant '{}'", overlay.base),
+            )
+        })?;
+        resolve_overlay(
+            parent,
+            root_opcodes,
+            overlays,
+            modes,
+            operations,
+            resolved,
+            resolving,
+        )?
+    };
+    let mut changed_opcodes = BTreeSet::new();
+    let mut local_features = BTreeSet::new();
+    for change in &overlay.changes {
+        match change {
+            OverlayChange::Add(opcode) => {
+                validate_opcode(opcode, modes, operations)?;
+                if !changed_opcodes.insert(opcode.byte) {
+                    return Err(error(
+                        &opcode.location,
+                        format!(
+                            "overlay changes opcode 0x{:02X} more than once",
+                            opcode.byte
+                        ),
+                    ));
                 }
-                OverlayChange::Remove { byte, location } => {
-                    if !spec.opcodes.iter().any(|base| base.byte == *byte) {
-                        return Err(error(
-                            location,
-                            format!("cannot remove missing base opcode 0x{byte:02X}"),
-                        ));
-                    }
-                    if overlay_opcodes.insert(*byte, (false, location)).is_some() {
-                        return Err(error(
-                            location,
-                            format!("overlay changes opcode 0x{byte:02X} more than once"),
-                        ));
-                    }
+                if effective.contains_key(&opcode.byte) {
+                    return Err(error(
+                        &opcode.location,
+                        format!("cannot add existing opcode 0x{:02X}", opcode.byte),
+                    ));
                 }
-                OverlayChange::SetFeature { .. } => {}
+                effective.insert(opcode.byte, opcode.clone());
+            }
+            OverlayChange::Replace(opcode) => {
+                validate_opcode(opcode, modes, operations)?;
+                if !changed_opcodes.insert(opcode.byte) {
+                    return Err(error(
+                        &opcode.location,
+                        format!(
+                            "overlay changes opcode 0x{:02X} more than once",
+                            opcode.byte
+                        ),
+                    ));
+                }
+                if !effective.contains_key(&opcode.byte) {
+                    return Err(error(
+                        &opcode.location,
+                        format!("cannot replace missing opcode 0x{:02X}", opcode.byte),
+                    ));
+                }
+                effective.insert(opcode.byte, opcode.clone());
+            }
+            OverlayChange::Remove { byte, location } => {
+                if !changed_opcodes.insert(*byte) {
+                    return Err(error(
+                        location,
+                        format!("overlay changes opcode 0x{byte:02X} more than once"),
+                    ));
+                }
+                if effective.remove(byte).is_none() {
+                    return Err(error(
+                        location,
+                        format!("cannot remove missing opcode 0x{byte:02X}"),
+                    ));
+                }
+            }
+            OverlayChange::SetFeature { name, location, .. } => {
+                if !local_features.insert(name.as_str()) {
+                    return Err(error(
+                        location,
+                        format!("overlay sets feature '{name}' more than once"),
+                    ));
+                }
             }
         }
     }
-    for overlay in &spec.overlays {
-        if overlay.base != "6502" && !overlays.contains(overlay.base.as_str()) {
-            return Err(error(
-                &overlay.location,
-                format!("unknown base variant '{}'", overlay.base),
-            ));
-        }
-    }
-    check_opcode_uniqueness(&spec.opcodes)?;
-    check_opcode_uniqueness(&spec.undocumented_opcodes)?;
-    Ok(())
+
+    resolving.remove(&overlay.name);
+    resolved.insert(overlay.name.clone(), effective.clone());
+    Ok(effective)
 }
 
 fn validate_opcode<'a>(
@@ -1103,11 +1181,53 @@ opcode 0x85 = STA immediate cycles 2;
 mode zp = zero_page { read: standard; write: standard; rmw: standard; }
 op LDA : read { semantics: load_accumulator; flags: [N, Z]; }
 opcode 0xA5 = LDA zp cycles 3;
-overlay variant on base {
+overlay variant on 6502 {
     replace opcode 0xA6 = LDA zp cycles 3;
 }
 "#;
         let error = parse("overlay.cpu", source).unwrap_err();
-        assert!(error.message.contains("cannot replace missing base opcode"));
+        assert!(error.message.contains("cannot replace missing opcode"));
+    }
+
+    #[test]
+    fn overlays_apply_changes_against_the_declared_parent() {
+        let source = r#"
+mode zp = zero_page { read: standard; write: standard; rmw: standard; }
+op LDA : read { semantics: load_accumulator; flags: [N, Z]; }
+opcode 0xA5 = LDA zp cycles 3;
+overlay child on parent {
+    replace opcode 0xA6 = LDA zp cycles 4;
+    add opcode 0xA5 = LDA zp cycles 3;
+    remove opcode 0xA7;
+}
+overlay parent on 6502 {
+    remove opcode 0xA5;
+    add opcode 0xA6 = LDA zp cycles 3;
+    add opcode 0xA7 = LDA zp cycles 3;
+}
+"#;
+        let spec = parse("inheritance.cpu", source).unwrap();
+        assert_eq!(spec.overlays.len(), 2);
+    }
+
+    #[test]
+    fn overlay_cycles_and_duplicate_local_features_are_rejected() {
+        let cyclic = r#"
+overlay first on second {}
+overlay second on first {}
+"#;
+        let error = parse("cycle.cpu", cyclic).unwrap_err();
+        assert!(error.message.contains("cyclic variant inheritance"));
+
+        let duplicate_feature = r#"
+overlay child on 6502 {
+    set-feature decimal = false;
+    set-feature decimal = true;
+}
+"#;
+        let error = parse("feature.cpu", duplicate_feature).unwrap_err();
+        assert!(error
+            .message
+            .contains("sets feature 'decimal' more than once"));
     }
 }

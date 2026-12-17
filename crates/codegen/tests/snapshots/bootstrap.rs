@@ -3,6 +3,20 @@
 impl GeneratedCpu {
     fn execute_generated<B: Bus>(&mut self, bus: &mut B, opcode: u8) -> Result<(), CpuError> {
         match opcode {
+            0xbd => {
+                // Spec: 6502.spec:85
+                let low = u16::from(self.fetch_byte(bus));
+                let base = low | (u16::from(self.fetch_byte(bus)) << 8);
+                let effective = base.wrapping_add(u16::from(self.x));
+                if (base & 0xff00) != (effective & 0xff00) {
+                    let wrong_page = (base & 0xff00) | (effective & 0x00ff);
+                    self.read_cycle(bus, wrong_page);
+                }
+                let value = self.read_cycle(bus, effective);
+                self.a = value;
+                self.update_zero_and_negative(value);
+                Ok(())
+            }
             0xa9 => {
                 // Spec: 6502.spec:86
                 let value = self.fetch_byte(bus);
@@ -67,6 +81,31 @@ impl GeneratedCpu {
                 let target_low = u16::from(self.read_cycle(bus, pointer));
                 let target_high = u16::from(self.read_cycle(bus, high_address));
                 self.pc = target_low | (target_high << 8);
+                Ok(())
+            }
+            0x91 => {
+                // Spec: 6502.spec:93
+                let pointer = self.fetch_byte(bus);
+                let low = u16::from(self.read_cycle(bus, u16::from(pointer)));
+                let high_pointer = pointer.wrapping_add(1);
+                let high = u16::from(self.read_cycle(bus, u16::from(high_pointer)));
+                let base = low | (high << 8);
+                let effective = base.wrapping_add(u16::from(self.y));
+                let wrong_page = (base & 0xff00) | (effective & 0x00ff);
+                self.read_cycle(bus, wrong_page);
+                self.write_cycle(bus, effective, self.a);
+                Ok(())
+            }
+            0xf6 => {
+                // Spec: 6502.spec:94
+                let base = self.fetch_byte(bus);
+                self.read_cycle(bus, u16::from(base));
+                let address = u16::from(base.wrapping_add(self.x));
+                let old_value = self.read_cycle(bus, address);
+                self.write_cycle(bus, address, old_value);
+                let value = old_value.wrapping_add(1);
+                self.write_cycle(bus, address, value);
+                self.update_zero_and_negative(value);
                 Ok(())
             }
             _ => Err(CpuError::UnsupportedOpcode(opcode)),

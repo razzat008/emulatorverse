@@ -2,9 +2,9 @@
 
 use std::fmt::Write as _;
 
-use emulatorverse_spec::{CpuSpec, OpcodeDecl};
-
-const BOOTSTRAP_OPCODES: &[u8] = &[0xa9, 0x85, 0xe6, 0xd0, 0x48, 0x68, 0x6c];
+use emulatorverse_spec::{
+    AccessCategory, AddressRule, CpuSpec, CycleProfile, OpcodeDecl, Register,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GenerateError(pub String);
@@ -17,10 +17,11 @@ impl std::fmt::Display for GenerateError {
 
 impl std::error::Error for GenerateError {}
 
-/// Generate the initial documented-instruction bootstrap dispatch.
+/// Generate dispatch for every documented opcode in the parsed spec.
 ///
-/// The bootstrap deliberately selects a small, named slice from the complete
-/// spec; later generator work expands that selection to the full table.
+/// The initial bootstrap spec contains a deliberately small instruction
+/// subset. Operations select named built-in semantics while mode declarations
+/// and their typed cycle profiles select address formation and bus behavior.
 pub fn generate_bootstrap(spec: &CpuSpec) -> Result<String, GenerateError> {
     let mut output = String::from(concat!(
         "// Generated from specs/6502.spec by emulatorverse-codegen.\n",
@@ -29,57 +30,108 @@ pub fn generate_bootstrap(spec: &CpuSpec) -> Result<String, GenerateError> {
         "    fn execute_generated<B: Bus>(&mut self, bus: &mut B, opcode: u8) -> Result<(), CpuError> {\n",
         "        match opcode {\n",
     ));
-    for byte in BOOTSTRAP_OPCODES {
-        let opcode = spec
-            .opcodes
-            .iter()
-            .find(|opcode| opcode.byte == *byte)
-            .ok_or_else(|| GenerateError(format!("bootstrap opcode 0x{byte:02X} is missing")))?;
+    for opcode in &spec.opcodes {
         let operation = spec
             .operations
             .iter()
             .find(|operation| operation.name == opcode.operation)
             .ok_or_else(|| {
                 GenerateError(format!(
-                    "opcode 0x{byte:02X} refers to missing operation '{}'",
-                    opcode.operation
+                    "opcode 0x{:02X} refers to missing operation '{}'",
+                    opcode.byte, opcode.operation
                 ))
             })?;
-        let behavior = match operation.semantics.as_str() {
-            "load_accumulator" if opcode.mode == "immediate" && *byte == 0xa9 => {
-                "let value = self.fetch_byte(bus);\nself.a = value;\nself.update_zero_and_negative(value);"
-            }
-            "store_accumulator" if opcode.mode == "zero_page" && *byte == 0x85 => {
-                "let address = u16::from(self.fetch_byte(bus));\nself.write_cycle(bus, address, self.a);"
-            }
-            "increment" if opcode.mode == "zero_page" && *byte == 0xe6 => {
-                "let address = u16::from(self.fetch_byte(bus));\nlet old_value = self.read_cycle(bus, address);\nself.write_cycle(bus, address, old_value);\nlet value = old_value.wrapping_add(1);\nself.write_cycle(bus, address, value);\nself.update_zero_and_negative(value);"
-            }
-            "branch_if_zero_clear" if opcode.mode == "relative" && *byte == 0xd0 => {
-                "let offset = self.fetch_byte(bus) as i8;\nif self.status & FLAG_ZERO == 0 {\n    let old_pc = self.pc;\n    let target = old_pc.wrapping_add_signed(i16::from(offset));\n    self.read_cycle(bus, old_pc);\n    if (old_pc & 0xff00) != (target & 0xff00) {\n        let wrong_page = (old_pc & 0xff00) | (target & 0x00ff);\n        self.read_cycle(bus, wrong_page);\n    }\n    self.pc = target;\n}"
-            }
-            "push_accumulator" if opcode.mode == "implied" && *byte == 0x48 => {
-                "self.read_cycle(bus, self.pc);\nself.push(bus, self.a);"
-            }
-            "pull_accumulator" if opcode.mode == "implied" && *byte == 0x68 => {
-                "self.read_cycle(bus, self.pc);\nself.read_cycle(bus, 0x0100 | u16::from(self.sp));\nself.a = self.pop(bus);\nself.update_zero_and_negative(self.a);"
-            }
-            "jump_indirect_nmos" if opcode.mode == "indirect" && *byte == 0x6c => {
-                "let low = u16::from(self.fetch_byte(bus));\nlet pointer = low | (u16::from(self.fetch_byte(bus)) << 8);\nlet high_address = if pointer & 0x00ff == 0x00ff {\n    pointer & 0xff00\n} else {\n    pointer + 1\n};\nlet target_low = u16::from(self.read_cycle(bus, pointer));\nlet target_high = u16::from(self.read_cycle(bus, high_address));\nself.pc = target_low | (target_high << 8);"
-            }
-            _ => {
-                return Err(GenerateError(format!(
-                    "unsupported bootstrap mapping for opcode 0x{byte:02X} ({} {})",
-                    operation.semantics, opcode.mode
-                )))
-            }
-        };
-        write_arm(&mut output, opcode, behavior)?;
+        let mode = spec
+            .modes
+            .iter()
+            .find(|mode| mode.name == opcode.mode)
+            .ok_or_else(|| {
+                GenerateError(format!(
+                    "opcode 0x{:02X} refers to missing mode '{}'",
+                    opcode.byte, opcode.mode
+                ))
+            })?;
+        let behavior = generate_behavior(
+            operation.category,
+            &operation.semantics,
+            &mode.address,
+            mode,
+        )?;
+        write_arm(&mut output, opcode, &behavior)?;
     }
     output.push_str(
         "            _ => Err(CpuError::UnsupportedOpcode(opcode)),\n        }\n    }\n}\n",
     );
     Ok(output)
+}
+
+fn generate_behavior(
+    category: AccessCategory,
+    semantics: &str,
+    address: &AddressRule,
+    mode: &emulatorverse_spec::ModeDecl,
+) -> Result<String, GenerateError> {
+    let result = match (category, semantics, address) {
+        (AccessCategory::Read, "load_accumulator", AddressRule::Immediate)
+            if mode.read == CycleProfile::Standard =>
+        {
+            "let value = self.fetch_byte(bus);\nself.a = value;\nself.update_zero_and_negative(value);"
+        }
+        (AccessCategory::Read, "load_accumulator", AddressRule::AbsoluteIndex(Register::X))
+            if mode.read == CycleProfile::PageCrossPenalty =>
+        {
+            "let low = u16::from(self.fetch_byte(bus));\nlet base = low | (u16::from(self.fetch_byte(bus)) << 8);\nlet effective = base.wrapping_add(u16::from(self.x));\nif (base & 0xff00) != (effective & 0xff00) {\n    let wrong_page = (base & 0xff00) | (effective & 0x00ff);\n    self.read_cycle(bus, wrong_page);\n}\nlet value = self.read_cycle(bus, effective);\nself.a = value;\nself.update_zero_and_negative(value);"
+        }
+        (AccessCategory::Write, "store_accumulator", AddressRule::ZeroPage)
+            if mode.write == CycleProfile::Standard =>
+        {
+            "let address = u16::from(self.fetch_byte(bus));\nself.write_cycle(bus, address, self.a);"
+        }
+        (AccessCategory::Write, "store_accumulator", AddressRule::ZeroPagePointerIndex(Register::Y))
+            if mode.write == CycleProfile::AlwaysDummy =>
+        {
+            "let pointer = self.fetch_byte(bus);\nlet low = u16::from(self.read_cycle(bus, u16::from(pointer)));\nlet high_pointer = pointer.wrapping_add(1);\nlet high = u16::from(self.read_cycle(bus, u16::from(high_pointer)));\nlet base = low | (high << 8);\nlet effective = base.wrapping_add(u16::from(self.y));\nlet wrong_page = (base & 0xff00) | (effective & 0x00ff);\nself.read_cycle(bus, wrong_page);\nself.write_cycle(bus, effective, self.a);"
+        }
+        (AccessCategory::ReadModifyWrite, "increment", AddressRule::ZeroPage)
+            if mode.rmw == CycleProfile::ReadModifyWrite =>
+        {
+            "let address = u16::from(self.fetch_byte(bus));\nlet old_value = self.read_cycle(bus, address);\nself.write_cycle(bus, address, old_value);\nlet value = old_value.wrapping_add(1);\nself.write_cycle(bus, address, value);\nself.update_zero_and_negative(value);"
+        }
+        (AccessCategory::ReadModifyWrite, "increment", AddressRule::ZeroPageIndex(Register::X))
+            if mode.rmw == CycleProfile::IndexingDummyThenOldAndNewWrite =>
+        {
+            "let base = self.fetch_byte(bus);\nself.read_cycle(bus, u16::from(base));\nlet address = u16::from(base.wrapping_add(self.x));\nlet old_value = self.read_cycle(bus, address);\nself.write_cycle(bus, address, old_value);\nlet value = old_value.wrapping_add(1);\nself.write_cycle(bus, address, value);\nself.update_zero_and_negative(value);"
+        }
+        (AccessCategory::Branch, "branch_if_zero_clear", AddressRule::Relative)
+            if mode.read == CycleProfile::Branch =>
+        {
+            "let offset = self.fetch_byte(bus) as i8;\nif self.status & FLAG_ZERO == 0 {\n    let old_pc = self.pc;\n    let target = old_pc.wrapping_add_signed(i16::from(offset));\n    self.read_cycle(bus, old_pc);\n    if (old_pc & 0xff00) != (target & 0xff00) {\n        let wrong_page = (old_pc & 0xff00) | (target & 0x00ff);\n        self.read_cycle(bus, wrong_page);\n    }\n    self.pc = target;\n}"
+        }
+        (AccessCategory::Control, "push_accumulator", AddressRule::Implied)
+            if mode.read == CycleProfile::Standard =>
+        {
+            "self.read_cycle(bus, self.pc);\nself.push(bus, self.a);"
+        }
+        (AccessCategory::Control, "pull_accumulator", AddressRule::Implied)
+            if mode.read == CycleProfile::Standard =>
+        {
+            "self.read_cycle(bus, self.pc);\nself.read_cycle(bus, 0x0100 | u16::from(self.sp));\nself.a = self.pop(bus);\nself.update_zero_and_negative(self.a);"
+        }
+        (AccessCategory::Control, "jump_indirect_nmos", AddressRule::Pointer)
+            if matches!(
+                &mode.read,
+                CycleProfile::Named(name) if name == "nmos_indirect_jmp_sequence"
+            ) =>
+        {
+            "let low = u16::from(self.fetch_byte(bus));\nlet pointer = low | (u16::from(self.fetch_byte(bus)) << 8);\nlet high_address = if pointer & 0x00ff == 0x00ff {\n    pointer & 0xff00\n} else {\n    pointer + 1\n};\nlet target_low = u16::from(self.read_cycle(bus, pointer));\nlet target_high = u16::from(self.read_cycle(bus, high_address));\nself.pc = target_low | (target_high << 8);"
+        }
+        _ => {
+            return Err(GenerateError(format!(
+                "unsupported spec behavior: {category:?} operation '{semantics}' with mode {address:?}"
+            )))
+        }
+    };
+    Ok(result.to_owned())
 }
 
 fn write_arm(
@@ -131,12 +183,29 @@ mod tests {
     }
 
     #[test]
-    fn missing_bootstrap_opcode_has_actionable_error() {
+    fn emitted_opcode_bytes_come_from_the_spec_table() {
         let mut spec = base_spec();
-        spec.opcodes.retain(|opcode| opcode.byte != 0xa9);
-        assert_eq!(
-            generate_bootstrap(&spec).unwrap_err().to_string(),
-            "bootstrap opcode 0xA9 is missing"
-        );
+        let lda = spec
+            .opcodes
+            .iter_mut()
+            .find(|opcode| opcode.byte == 0xa9)
+            .unwrap();
+        lda.byte = 0xab;
+        let generated = generate_bootstrap(&spec).unwrap();
+        assert!(generated.contains("0xab =>"));
+        assert!(!generated.contains("0xa9 =>"));
+    }
+
+    #[test]
+    fn cycle_profile_changes_are_taken_from_typed_mode_declarations() {
+        let mut spec = base_spec();
+        spec.modes
+            .iter_mut()
+            .find(|mode| mode.name == "abs_x_read")
+            .unwrap()
+            .read = CycleProfile::Standard;
+        let error = generate_bootstrap(&spec).unwrap_err();
+        assert!(error.to_string().contains("unsupported spec behavior"));
+        assert!(error.to_string().contains("AbsoluteIndex(X)"));
     }
 }

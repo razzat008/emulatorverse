@@ -120,6 +120,40 @@ fn taken_branch_page_crossing_matches_intermediate_bus_read() {
 }
 
 #[test]
+fn indexed_read_store_and_read_modify_write_profiles_match() {
+    let mut reference = Cpu6502::new();
+    let mut generated = GeneratedCpu::new();
+    let mut reference_bus = TraceBus::default();
+    let mut generated_bus = TraceBus::default();
+    reference.pc = 0x8000;
+    generated.pc = 0x8000;
+    reference.x = 1;
+    generated.x = 1;
+    reference.y = 1;
+    generated.y = 1;
+    reference_bus.memory[0x8000..0x8008]
+        .copy_from_slice(&[0xbd, 0xff, 0x20, 0x91, 0x10, 0xf6, 0x30, 0xea]);
+    reference_bus.memory[0x0010] = 0xff;
+    reference_bus.memory[0x0011] = 0x21;
+    reference_bus.memory[0x2100] = 0x7f;
+    reference_bus.memory[0x0031] = 0x80;
+    generated_bus.memory.copy_from_slice(&reference_bus.memory);
+
+    for _ in 0..3 {
+        step_both(
+            &mut reference,
+            &mut generated,
+            &mut reference_bus,
+            &mut generated_bus,
+        );
+    }
+
+    assert_eq!(generated.a, reference_bus.memory[0x2100]);
+    assert_eq!(generated_bus.memory[0x2200], generated.a);
+    assert_eq!(generated_bus.memory[0x0031], 0x81);
+}
+
+#[test]
 fn indirect_jump_preserves_the_nmos_page_wrap_bug() {
     let mut reference = Cpu6502::new();
     let mut generated = GeneratedCpu::new();

@@ -65,6 +65,9 @@ fn step_both(
     assert_eq!(reference_bus.memory, generated_bus.memory);
 }
 
+// Together, these deterministic cases cover every emitted opcode: LDA
+// immediate/absolute,X, STA zero-page/indirect,Y, INC zero-page/zero-page,X,
+// BNE taken/not-taken, PHA, PLA, and indirect JMP.
 #[test]
 fn representative_bootstrap_instructions_match_state_memory_and_bus_trace() {
     let mut reference = Cpu6502::new();
@@ -120,6 +123,30 @@ fn taken_branch_page_crossing_matches_intermediate_bus_read() {
 }
 
 #[test]
+fn not_taken_branch_does_not_issue_taken_branch_dummy_reads() {
+    let mut reference = Cpu6502::new();
+    let mut generated = GeneratedCpu::new();
+    let mut reference_bus = TraceBus::default();
+    let mut generated_bus = TraceBus::default();
+    reference.pc = 0x8010;
+    generated.pc = 0x8010;
+    reference.status |= emulatorverse_cpu6502::FLAG_ZERO;
+    generated.status |= emulatorverse_cpu6502::FLAG_ZERO;
+    reference_bus.memory[0x8010..0x8012].copy_from_slice(&[0xd0, 0x7f]);
+    generated_bus.memory.copy_from_slice(&reference_bus.memory);
+
+    step_both(
+        &mut reference,
+        &mut generated,
+        &mut reference_bus,
+        &mut generated_bus,
+    );
+
+    assert_eq!(generated.pc, 0x8012);
+    assert_eq!(generated_bus.accesses.len(), 2);
+}
+
+#[test]
 fn indexed_read_store_and_read_modify_write_profiles_match() {
     let mut reference = Cpu6502::new();
     let mut generated = GeneratedCpu::new();
@@ -132,9 +159,9 @@ fn indexed_read_store_and_read_modify_write_profiles_match() {
     reference.y = 1;
     generated.y = 1;
     reference_bus.memory[0x8000..0x8008]
-        .copy_from_slice(&[0xbd, 0xff, 0x20, 0x91, 0x10, 0xf6, 0x30, 0xea]);
-    reference_bus.memory[0x0010] = 0xff;
-    reference_bus.memory[0x0011] = 0x21;
+        .copy_from_slice(&[0xbd, 0xff, 0x20, 0x91, 0xff, 0xf6, 0x30, 0xea]);
+    reference_bus.memory[0x00ff] = 0xff;
+    reference_bus.memory[0x0000] = 0x21;
     reference_bus.memory[0x2100] = 0x7f;
     reference_bus.memory[0x0031] = 0x80;
     generated_bus.memory.copy_from_slice(&reference_bus.memory);

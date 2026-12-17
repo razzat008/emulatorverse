@@ -3,18 +3,19 @@ set -euo pipefail
 
 usage() {
     cat <<'USAGE'
-Usage: fetch-test-data.sh <name> <git-url> <revision>
+Usage: fetch-test-data.sh <name> <git-url> <revision> [sparse-path ...]
 
 Fetch a test-data repository at an explicit branch, tag, or commit into
 tests/data/<name>. Set TEST_DATA_DIR to use another destination (for example,
-in tests).
+in tests). Optional sparse paths limit downloaded files to selected
+directories.
 
 Prefer an immutable commit revision for reproducible test data. Check the
 upstream license and terms before fetching or using any dataset.
 USAGE
 }
 
-if [[ $# -ne 3 ]]; then
+if [[ $# -lt 3 ]]; then
     usage >&2
     exit 2
 fi
@@ -22,6 +23,7 @@ fi
 name="$1"
 repository_url="$2"
 revision="$3"
+sparse_paths=("${@:4}")
 
 if [[ ! "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
     printf 'invalid dataset name: %s\n' "$name" >&2
@@ -51,7 +53,14 @@ cleanup() {
 trap cleanup EXIT
 
 git -C "$temporary_directory" init --quiet
-git -C "$temporary_directory" fetch --quiet --depth 1 "$repository_url" "$revision"
+git -C "$temporary_directory" remote add origin "$repository_url"
+if ((${#sparse_paths[@]} > 0)); then
+    git -C "$temporary_directory" fetch --quiet --filter=blob:none --depth 1 origin "$revision"
+    git -C "$temporary_directory" sparse-checkout init --cone
+    git -C "$temporary_directory" sparse-checkout set -- "${sparse_paths[@]}"
+else
+    git -C "$temporary_directory" fetch --quiet --depth 1 origin "$revision"
+fi
 git -C "$temporary_directory" checkout --quiet --detach FETCH_HEAD
 mv "$temporary_directory" "$destination"
 trap - EXIT

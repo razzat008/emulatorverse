@@ -16,11 +16,14 @@
 
 ## Phase 1: Reference 6502 core
 
-- The reference core now has the initial hard-case instruction slice and bus-trace tests.
-- The bus contract is recorded in `docs/decisions.md`: reads repeat while RDY is low, writes proceed, open bus is bus-owned, and interrupt polling is specified at the penultimate instruction cycle.
-- Local validation for the initial slice passed:
-  - `cargo test -p emulatorverse-cpu6502-reference` (15 bus/state tests passed)
-  - `cargo check -p emulatorverse-cpu6502-reference`
-  - `cargo clippy -p emulatorverse-cpu6502-reference --all-targets -- -D warnings`
+- The reference core implements all documented NMOS 6502 opcodes, addressing modes, flags, read-modify-write cycles, interrupt entry/return, and bus-visible dummy cycles.
+- The bus contract is recorded in `docs/decisions.md`: reads repeat while RDY is low, writes proceed, open bus is bus-owned, and interrupt lines are sampled at the documented instruction boundary.
+- Test data is fetched at pinned revisions into ignored local storage; the Tom Harte repository has no declared license and is not redistributed.
+- Validation passed:
+  - `cargo test -p emulatorverse-cpu6502-reference --features conformance` (20 focused bus/state tests, Klaus functional and interrupt traps, and all 151 documented-opcode SingleStepTests passed)
+  - `cargo test --workspace --all-features`
+  - `cargo clippy --workspace --all-targets --all-features -- -D warnings`
   - `cargo fmt --all -- --check`
-- Phase 1 remains in progress; the full documented opcode set and Klaus Dormann and Tom Harte suites are still required.
+  - `bash tests/test-fetch-test-data.sh`
+- `docs/reference-core.md` records the behavior patterns observed in the reference implementation for the next spec-design phase.
+- Phase 1 complete.

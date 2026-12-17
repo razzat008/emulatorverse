@@ -12,6 +12,9 @@ struct TraceBus {
     accesses: Vec<Access>,
     ready_after_reads: Option<usize>,
     read_count: usize,
+    irq_asserted: bool,
+    irq_assert_after_read: Option<usize>,
+    nmi_pending: bool,
 }
 
 impl Default for TraceBus {
@@ -21,6 +24,9 @@ impl Default for TraceBus {
             accesses: Vec::new(),
             ready_after_reads: None,
             read_count: 0,
+            irq_asserted: false,
+            irq_assert_after_read: None,
+            nmi_pending: false,
         }
     }
 }
@@ -37,6 +43,12 @@ impl Bus for TraceBus {
         self.read_count += 1;
         let value = self.memory[usize::from(address)];
         self.accesses.push(Access::Read { address, value });
+        if self
+            .irq_assert_after_read
+            .is_some_and(|read| self.read_count >= read)
+        {
+            self.irq_asserted = true;
+        }
         value
     }
 
@@ -48,6 +60,14 @@ impl Bus for TraceBus {
     fn rdy(&self) -> bool {
         self.ready_after_reads
             .is_none_or(|ready_after| self.read_count >= ready_after)
+    }
+
+    fn nmi_pending(&mut self) -> bool {
+        std::mem::take(&mut self.nmi_pending)
+    }
+
+    fn irq_asserted(&self) -> bool {
+        self.irq_asserted
     }
 }
 
@@ -473,4 +493,110 @@ fn rdy_repeats_read_cycles_until_the_bus_is_ready() {
             },
         ]
     );
+}
+
+#[test]
+fn irq_is_serviced_at_the_boundary_after_the_instruction_that_sampled_it() {
+    let mut bus = TraceBus {
+        irq_asserted: true,
+        ..TraceBus::default()
+    };
+    bus.load(0x8000, &[0xa9, 0x42]);
+    bus.memory[0xfffe] = 0x00;
+    bus.memory[0xffff] = 0x90;
+    let mut cpu = Cpu6502::new();
+    cpu.pc = 0x8000;
+
+    assert_eq!(cpu.step(&mut bus).unwrap().cycles, 2);
+    assert_eq!(cpu.a, 0x42);
+    assert_eq!(cpu.pc, 0x8002);
+
+    let result = cpu.step(&mut bus).unwrap();
+
+    assert_eq!(result.cycles, 7);
+    assert_eq!(cpu.pc, 0x9000);
+    assert_eq!(cpu.sp, 0xfa);
+    assert_eq!(bus.memory[0x01fb] & Cpu6502::FLAG_BREAK, 0);
+    assert_ne!(cpu.status & Cpu6502::FLAG_INTERRUPT_DISABLE, 0);
+}
+
+#[test]
+fn nmi_has_priority_over_irq_and_uses_its_vector() {
+    let mut bus = TraceBus {
+        irq_asserted: true,
+        nmi_pending: true,
+        ..TraceBus::default()
+    };
+    bus.load(0x8000, &[0xea]);
+    bus.memory[0xfffa] = 0x34;
+    bus.memory[0xfffb] = 0x12;
+    bus.memory[0xfffe] = 0x00;
+    bus.memory[0xffff] = 0x90;
+    let mut cpu = Cpu6502::new();
+    cpu.pc = 0x8000;
+
+    assert_eq!(cpu.step(&mut bus).unwrap().cycles, 2);
+    assert_eq!(cpu.step(&mut bus).unwrap().cycles, 7);
+    assert_eq!(cpu.pc, 0x1234);
+    assert_eq!(cpu.sp, 0xfa);
+    assert_eq!(bus.memory[0x01fb] & Cpu6502::FLAG_BREAK, 0);
+}
+
+#[test]
+fn irq_asserted_during_the_last_cycle_is_sampled_by_the_next_instruction() {
+    let mut bus = TraceBus {
+        irq_assert_after_read: Some(2),
+        ..TraceBus::default()
+    };
+    bus.load(0x8000, &[0xa9, 0x42, 0xea]);
+    bus.memory[0xfffe] = 0x00;
+    bus.memory[0xffff] = 0x90;
+    let mut cpu = Cpu6502::new();
+    cpu.pc = 0x8000;
+
+    cpu.step(&mut bus).unwrap();
+    assert_eq!(cpu.pc, 0x8002);
+    assert_eq!(cpu.step(&mut bus).unwrap().cycles, 2);
+    assert_eq!(cpu.pc, 0x8003);
+    assert_eq!(cpu.step(&mut bus).unwrap().cycles, 7);
+    assert_eq!(cpu.pc, 0x9000);
+}
+
+#[test]
+fn cli_delays_a_masked_irq_until_the_following_instruction() {
+    let mut bus = TraceBus {
+        irq_asserted: true,
+        ..TraceBus::default()
+    };
+    bus.load(0x8000, &[0x58, 0xea]);
+    bus.memory[0xfffe] = 0x00;
+    bus.memory[0xffff] = 0x90;
+    let mut cpu = Cpu6502::new();
+    cpu.pc = 0x8000;
+    cpu.status |= Cpu6502::FLAG_INTERRUPT_DISABLE;
+
+    assert_eq!(cpu.step(&mut bus).unwrap().cycles, 2);
+    assert_eq!(cpu.pc, 0x8001);
+    assert_eq!(cpu.step(&mut bus).unwrap().cycles, 2);
+    assert_eq!(cpu.pc, 0x8002);
+    assert_eq!(cpu.step(&mut bus).unwrap().cycles, 7);
+    assert_eq!(cpu.pc, 0x9000);
+}
+
+#[test]
+fn sei_does_not_cancel_an_irq_sampled_before_it_sets_the_mask() {
+    let mut bus = TraceBus {
+        irq_asserted: true,
+        ..TraceBus::default()
+    };
+    bus.load(0x8000, &[0x78]);
+    bus.memory[0xfffe] = 0x00;
+    bus.memory[0xffff] = 0x90;
+    let mut cpu = Cpu6502::new();
+    cpu.pc = 0x8000;
+
+    assert_eq!(cpu.step(&mut bus).unwrap().cycles, 2);
+    assert_ne!(cpu.status & Cpu6502::FLAG_INTERRUPT_DISABLE, 0);
+    assert_eq!(cpu.step(&mut bus).unwrap().cycles, 7);
+    assert_eq!(cpu.pc, 0x9000);
 }

@@ -27,3 +27,9 @@
   - `bash tests/test-fetch-test-data.sh`
 - `docs/reference-core.md` records the behavior patterns observed in the reference implementation for the next spec-design phase.
 - Phase 1 complete.
+
+## Phase 2: CPU-spec design
+
+- `docs/spec-design.md` was reviewed and approved by the human owner on 2026-12-17.
+- The accepted grammar boundary and alternatives are recorded in `docs/decisions.md`.
+- Phase 2 complete; parser work may begin.

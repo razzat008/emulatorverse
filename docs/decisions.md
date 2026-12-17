@@ -61,3 +61,29 @@ NMOS 6502 systems.
 **Alternatives considered:** Stall without repeating bus reads; make the CPU
 own open-bus state; treat IRQ as an edge; poll interrupts only between whole
 instructions.
+
+## CPU specification grammar
+
+- **Status:** Accepted
+- **Scope:** Internal parser and code generator in v1
+
+Use the human-approved design in `docs/spec-design.md` as the parser/codegen
+contract. Specs separate mode declarations (address formation and
+access-specific cycle profiles), built-in operation declarations (category,
+semantics, and flags), and opcode-to-operation/mode bindings. Keep the
+grammar declarative with a fixed typed vocabulary; do not add general-purpose
+expressions or arbitrary Rust blocks in the initial implementation.
+
+Variant overlays explicitly add, replace, remove, or set supported features.
+Undocumented opcodes remain in a separate opt-in table. The typed model
+retains source spans so generated Rust can point to the originating spec
+file and line. Rare behavior should use named built-in helpers; consider
+embedded Rust only later if a real instruction cannot be expressed otherwise.
+
+**Rationale:** The design is based on patterns observed in the completed
+reference core, keeps mode timing reusable without turning the DSL into a
+programming language, and preserves the v1 internal/unstable boundary.
+
+**Alternatives considered:** A general-purpose expression/script language
+for mode behavior; arbitrary Rust snippets for each special opcode; a single
+opcode declaration that mixes mode, operation, and cycle behavior.

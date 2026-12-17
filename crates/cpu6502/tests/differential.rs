@@ -128,11 +128,12 @@ fn not_taken_branch_does_not_issue_taken_branch_dummy_reads() {
     let mut generated = GeneratedCpu::new();
     let mut reference_bus = TraceBus::default();
     let mut generated_bus = TraceBus::default();
-    reference.pc = 0x8010;
-    generated.pc = 0x8010;
+    reference.pc = 0x80fd;
+    generated.pc = 0x80fd;
     reference.status |= emulatorverse_cpu6502::FLAG_ZERO;
     generated.status |= emulatorverse_cpu6502::FLAG_ZERO;
-    reference_bus.memory[0x8010..0x8012].copy_from_slice(&[0xd0, 0x7f]);
+    // The hypothetical target (0x8100) crosses a page, but the branch is not taken.
+    reference_bus.memory[0x80fd..0x80ff].copy_from_slice(&[0xd0, 0x01]);
     generated_bus.memory.copy_from_slice(&reference_bus.memory);
 
     step_both(
@@ -142,7 +143,7 @@ fn not_taken_branch_does_not_issue_taken_branch_dummy_reads() {
         &mut generated_bus,
     );
 
-    assert_eq!(generated.pc, 0x8012);
+    assert_eq!(generated.pc, 0x80ff);
     assert_eq!(generated_bus.accesses.len(), 2);
 }
 

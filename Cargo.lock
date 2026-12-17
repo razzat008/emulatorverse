@@ -17,6 +17,9 @@ version = "0.1.0"
 [[package]]
 name = "emulatorverse-cpu6502-reference"
 version = "0.1.0"
+dependencies = [
+ "emulatorverse-core",
+]
 
 [[package]]
 name = "emulatorverse-devices"

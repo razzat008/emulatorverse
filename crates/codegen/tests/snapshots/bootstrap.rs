@@ -3,109 +3,1514 @@
 impl GeneratedCpu {
     fn execute_generated<B: Bus>(&mut self, bus: &mut B, opcode: u8) -> Result<(), CpuError> {
         match opcode {
-            0xbd => {
-                // Spec: 6502.spec:85
-                let low = u16::from(self.fetch_byte(bus));
-                let base = low | (u16::from(self.fetch_byte(bus)) << 8);
-                let effective = base.wrapping_add(u16::from(self.x));
-                if (base & 0xff00) != (effective & 0xff00) {
-                    let wrong_page = (base & 0xff00) | (effective & 0x00ff);
-                    self.read_cycle(bus, wrong_page);
-                }
-                let value = self.read_cycle(bus, effective);
-                self.a = value;
-                self.update_zero_and_negative(value);
+            0x00 => {
+                // Spec: 6502.spec:187
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::SoftwareInterrupt,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
                 Ok(())
             }
-            0xa9 => {
-                // Spec: 6502.spec:86
-                let value = self.fetch_byte(bus);
-                self.a = value;
-                self.update_zero_and_negative(value);
+            0x01 => {
+                // Spec: 6502.spec:188
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::OrAccumulator,
+                    GeneratedAddressingMode::IndexedIndirect,
+                    GeneratedCycleProfile::Standard,
+                )?;
                 Ok(())
             }
-            0x85 => {
-                // Spec: 6502.spec:87
-                let address = u16::from(self.fetch_byte(bus));
-                self.write_cycle(bus, address, self.a);
+            0x05 => {
+                // Spec: 6502.spec:189
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::OrAccumulator,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
                 Ok(())
             }
-            0xe6 => {
-                // Spec: 6502.spec:88
-                let address = u16::from(self.fetch_byte(bus));
-                let old_value = self.read_cycle(bus, address);
-                self.write_cycle(bus, address, old_value);
-                let value = old_value.wrapping_add(1);
-                self.write_cycle(bus, address, value);
-                self.update_zero_and_negative(value);
+            0x06 => {
+                // Spec: 6502.spec:190
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::ArithmeticShiftLeft,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::ReadModifyWrite,
+                )?;
                 Ok(())
             }
-            0xd0 => {
-                // Spec: 6502.spec:89
-                let offset = self.fetch_byte(bus) as i8;
-                if self.status & FLAG_ZERO == 0 {
-                    let old_pc = self.pc;
-                    let target = old_pc.wrapping_add_signed(i16::from(offset));
-                    self.read_cycle(bus, old_pc);
-                    if (old_pc & 0xff00) != (target & 0xff00) {
-                        let wrong_page = (old_pc & 0xff00) | (target & 0x00ff);
-                        self.read_cycle(bus, wrong_page);
-                    }
-                    self.pc = target;
-                }
+            0x08 => {
+                // Spec: 6502.spec:191
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::PushStatus,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x09 => {
+                // Spec: 6502.spec:192
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::OrAccumulator,
+                    GeneratedAddressingMode::Immediate,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x0a => {
+                // Spec: 6502.spec:193
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::ArithmeticShiftLeft,
+                    GeneratedAddressingMode::Accumulator,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x0d => {
+                // Spec: 6502.spec:194
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::OrAccumulator,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x0e => {
+                // Spec: 6502.spec:195
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::ArithmeticShiftLeft,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::ReadModifyWrite,
+                )?;
+                Ok(())
+            }
+            0x10 => {
+                // Spec: 6502.spec:196
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::BranchIfNegativeClear,
+                    GeneratedAddressingMode::Relative,
+                    GeneratedCycleProfile::Branch,
+                )?;
+                Ok(())
+            }
+            0x11 => {
+                // Spec: 6502.spec:197
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::OrAccumulator,
+                    GeneratedAddressingMode::IndirectIndexed,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0x15 => {
+                // Spec: 6502.spec:198
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::OrAccumulator,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x16 => {
+                // Spec: 6502.spec:199
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::ArithmeticShiftLeft,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::IndexingDummyThenOldAndNewWrite,
+                )?;
+                Ok(())
+            }
+            0x18 => {
+                // Spec: 6502.spec:200
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::ClearCarry,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x19 => {
+                // Spec: 6502.spec:201
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::OrAccumulator,
+                    GeneratedAddressingMode::AbsoluteY,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0x1d => {
+                // Spec: 6502.spec:202
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::OrAccumulator,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0x1e => {
+                // Spec: 6502.spec:203
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::ArithmeticShiftLeft,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::AbsoluteIndexedDummyThenOldAndNewWrite,
+                )?;
+                Ok(())
+            }
+            0x20 => {
+                // Spec: 6502.spec:204
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::JumpSubroutine,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x21 => {
+                // Spec: 6502.spec:205
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AndAccumulator,
+                    GeneratedAddressingMode::IndexedIndirect,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x24 => {
+                // Spec: 6502.spec:206
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::BitTest,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x25 => {
+                // Spec: 6502.spec:207
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AndAccumulator,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x26 => {
+                // Spec: 6502.spec:208
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::RotateLeft,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::ReadModifyWrite,
+                )?;
+                Ok(())
+            }
+            0x28 => {
+                // Spec: 6502.spec:209
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::PullStatus,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x29 => {
+                // Spec: 6502.spec:210
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AndAccumulator,
+                    GeneratedAddressingMode::Immediate,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x2a => {
+                // Spec: 6502.spec:211
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::RotateLeft,
+                    GeneratedAddressingMode::Accumulator,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x2c => {
+                // Spec: 6502.spec:212
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::BitTest,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x2d => {
+                // Spec: 6502.spec:213
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AndAccumulator,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x2e => {
+                // Spec: 6502.spec:214
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::RotateLeft,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::ReadModifyWrite,
+                )?;
+                Ok(())
+            }
+            0x30 => {
+                // Spec: 6502.spec:215
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::BranchIfNegativeSet,
+                    GeneratedAddressingMode::Relative,
+                    GeneratedCycleProfile::Branch,
+                )?;
+                Ok(())
+            }
+            0x31 => {
+                // Spec: 6502.spec:216
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AndAccumulator,
+                    GeneratedAddressingMode::IndirectIndexed,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0x35 => {
+                // Spec: 6502.spec:217
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AndAccumulator,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x36 => {
+                // Spec: 6502.spec:218
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::RotateLeft,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::IndexingDummyThenOldAndNewWrite,
+                )?;
+                Ok(())
+            }
+            0x38 => {
+                // Spec: 6502.spec:219
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::SetCarry,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x39 => {
+                // Spec: 6502.spec:220
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AndAccumulator,
+                    GeneratedAddressingMode::AbsoluteY,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0x3d => {
+                // Spec: 6502.spec:221
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AndAccumulator,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0x3e => {
+                // Spec: 6502.spec:222
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::RotateLeft,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::AbsoluteIndexedDummyThenOldAndNewWrite,
+                )?;
+                Ok(())
+            }
+            0x40 => {
+                // Spec: 6502.spec:223
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::ReturnFromInterrupt,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x41 => {
+                // Spec: 6502.spec:224
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::XorAccumulator,
+                    GeneratedAddressingMode::IndexedIndirect,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x45 => {
+                // Spec: 6502.spec:225
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::XorAccumulator,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x46 => {
+                // Spec: 6502.spec:226
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LogicalShiftRight,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::ReadModifyWrite,
+                )?;
                 Ok(())
             }
             0x48 => {
-                // Spec: 6502.spec:90
-                self.read_cycle(bus, self.pc);
-                self.push(bus, self.a);
+                // Spec: 6502.spec:227
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::PushAccumulator,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x49 => {
+                // Spec: 6502.spec:228
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::XorAccumulator,
+                    GeneratedAddressingMode::Immediate,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x4a => {
+                // Spec: 6502.spec:229
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LogicalShiftRight,
+                    GeneratedAddressingMode::Accumulator,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x4c => {
+                // Spec: 6502.spec:230
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::JumpAbsolute,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x4d => {
+                // Spec: 6502.spec:231
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::XorAccumulator,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x4e => {
+                // Spec: 6502.spec:232
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LogicalShiftRight,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::ReadModifyWrite,
+                )?;
+                Ok(())
+            }
+            0x50 => {
+                // Spec: 6502.spec:233
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::BranchIfOverflowClear,
+                    GeneratedAddressingMode::Relative,
+                    GeneratedCycleProfile::Branch,
+                )?;
+                Ok(())
+            }
+            0x51 => {
+                // Spec: 6502.spec:234
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::XorAccumulator,
+                    GeneratedAddressingMode::IndirectIndexed,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0x55 => {
+                // Spec: 6502.spec:235
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::XorAccumulator,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x56 => {
+                // Spec: 6502.spec:236
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LogicalShiftRight,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::IndexingDummyThenOldAndNewWrite,
+                )?;
+                Ok(())
+            }
+            0x58 => {
+                // Spec: 6502.spec:237
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::ClearInterruptDisable,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x59 => {
+                // Spec: 6502.spec:238
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::XorAccumulator,
+                    GeneratedAddressingMode::AbsoluteY,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0x5d => {
+                // Spec: 6502.spec:239
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::XorAccumulator,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0x5e => {
+                // Spec: 6502.spec:240
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LogicalShiftRight,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::AbsoluteIndexedDummyThenOldAndNewWrite,
+                )?;
+                Ok(())
+            }
+            0x60 => {
+                // Spec: 6502.spec:241
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::ReturnFromSubroutine,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x61 => {
+                // Spec: 6502.spec:242
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AddWithCarry,
+                    GeneratedAddressingMode::IndexedIndirect,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x65 => {
+                // Spec: 6502.spec:243
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AddWithCarry,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x66 => {
+                // Spec: 6502.spec:244
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::RotateRight,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::ReadModifyWrite,
+                )?;
                 Ok(())
             }
             0x68 => {
-                // Spec: 6502.spec:91
-                self.read_cycle(bus, self.pc);
-                self.read_cycle(bus, 0x0100 | u16::from(self.sp));
-                self.a = self.pop(bus);
-                self.update_zero_and_negative(self.a);
+                // Spec: 6502.spec:245
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::PullAccumulator,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x69 => {
+                // Spec: 6502.spec:246
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AddWithCarry,
+                    GeneratedAddressingMode::Immediate,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x6a => {
+                // Spec: 6502.spec:247
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::RotateRight,
+                    GeneratedAddressingMode::Accumulator,
+                    GeneratedCycleProfile::Standard,
+                )?;
                 Ok(())
             }
             0x6c => {
-                // Spec: 6502.spec:92
-                let low = u16::from(self.fetch_byte(bus));
-                let pointer = low | (u16::from(self.fetch_byte(bus)) << 8);
-                let high_address = if pointer & 0x00ff == 0x00ff {
-                    pointer & 0xff00
-                } else {
-                    pointer + 1
-                };
-                let target_low = u16::from(self.read_cycle(bus, pointer));
-                let target_high = u16::from(self.read_cycle(bus, high_address));
-                self.pc = target_low | (target_high << 8);
+                // Spec: 6502.spec:248
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::JumpIndirectNmos,
+                    GeneratedAddressingMode::Pointer,
+                    GeneratedCycleProfile::Named,
+                )?;
+                Ok(())
+            }
+            0x6d => {
+                // Spec: 6502.spec:249
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AddWithCarry,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x6e => {
+                // Spec: 6502.spec:250
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::RotateRight,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::ReadModifyWrite,
+                )?;
+                Ok(())
+            }
+            0x70 => {
+                // Spec: 6502.spec:251
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::BranchIfOverflowSet,
+                    GeneratedAddressingMode::Relative,
+                    GeneratedCycleProfile::Branch,
+                )?;
+                Ok(())
+            }
+            0x71 => {
+                // Spec: 6502.spec:252
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AddWithCarry,
+                    GeneratedAddressingMode::IndirectIndexed,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0x75 => {
+                // Spec: 6502.spec:253
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AddWithCarry,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x76 => {
+                // Spec: 6502.spec:254
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::RotateRight,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::IndexingDummyThenOldAndNewWrite,
+                )?;
+                Ok(())
+            }
+            0x78 => {
+                // Spec: 6502.spec:255
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::SetInterruptDisable,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x79 => {
+                // Spec: 6502.spec:256
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AddWithCarry,
+                    GeneratedAddressingMode::AbsoluteY,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0x7d => {
+                // Spec: 6502.spec:257
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::AddWithCarry,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0x7e => {
+                // Spec: 6502.spec:258
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::RotateRight,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::AbsoluteIndexedDummyThenOldAndNewWrite,
+                )?;
+                Ok(())
+            }
+            0x81 => {
+                // Spec: 6502.spec:259
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::StoreAccumulator,
+                    GeneratedAddressingMode::IndexedIndirect,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x84 => {
+                // Spec: 6502.spec:260
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::StoreY,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x85 => {
+                // Spec: 6502.spec:261
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::StoreAccumulator,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x86 => {
+                // Spec: 6502.spec:262
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::StoreX,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x88 => {
+                // Spec: 6502.spec:263
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::DecrementY,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x8a => {
+                // Spec: 6502.spec:264
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::TransferXToA,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x8c => {
+                // Spec: 6502.spec:265
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::StoreY,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x8d => {
+                // Spec: 6502.spec:266
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::StoreAccumulator,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x8e => {
+                // Spec: 6502.spec:267
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::StoreX,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x90 => {
+                // Spec: 6502.spec:268
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::BranchIfCarryClear,
+                    GeneratedAddressingMode::Relative,
+                    GeneratedCycleProfile::Branch,
+                )?;
                 Ok(())
             }
             0x91 => {
-                // Spec: 6502.spec:93
-                let pointer = self.fetch_byte(bus);
-                let low = u16::from(self.read_cycle(bus, u16::from(pointer)));
-                let high_pointer = pointer.wrapping_add(1);
-                let high = u16::from(self.read_cycle(bus, u16::from(high_pointer)));
-                let base = low | (high << 8);
-                let effective = base.wrapping_add(u16::from(self.y));
-                let wrong_page = (base & 0xff00) | (effective & 0x00ff);
-                self.read_cycle(bus, wrong_page);
-                self.write_cycle(bus, effective, self.a);
+                // Spec: 6502.spec:269
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::StoreAccumulator,
+                    GeneratedAddressingMode::IndirectIndexed,
+                    GeneratedCycleProfile::AlwaysDummy,
+                )?;
+                Ok(())
+            }
+            0x94 => {
+                // Spec: 6502.spec:270
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::StoreY,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x95 => {
+                // Spec: 6502.spec:271
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::StoreAccumulator,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x96 => {
+                // Spec: 6502.spec:272
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::StoreX,
+                    GeneratedAddressingMode::ZeroPageY,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x98 => {
+                // Spec: 6502.spec:273
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::TransferYToA,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x99 => {
+                // Spec: 6502.spec:274
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::StoreAccumulator,
+                    GeneratedAddressingMode::AbsoluteY,
+                    GeneratedCycleProfile::AlwaysDummy,
+                )?;
+                Ok(())
+            }
+            0x9a => {
+                // Spec: 6502.spec:275
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::TransferXToStack,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0x9d => {
+                // Spec: 6502.spec:276
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::StoreAccumulator,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::AlwaysDummy,
+                )?;
+                Ok(())
+            }
+            0xa0 => {
+                // Spec: 6502.spec:277
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadY,
+                    GeneratedAddressingMode::Immediate,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xa1 => {
+                // Spec: 6502.spec:278
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadAccumulator,
+                    GeneratedAddressingMode::IndexedIndirect,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xa2 => {
+                // Spec: 6502.spec:279
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadX,
+                    GeneratedAddressingMode::Immediate,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xa4 => {
+                // Spec: 6502.spec:280
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadY,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xa5 => {
+                // Spec: 6502.spec:281
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadAccumulator,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xa6 => {
+                // Spec: 6502.spec:282
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadX,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xa8 => {
+                // Spec: 6502.spec:283
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::TransferAToY,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xa9 => {
+                // Spec: 6502.spec:284
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadAccumulator,
+                    GeneratedAddressingMode::Immediate,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xaa => {
+                // Spec: 6502.spec:285
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::TransferAToX,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xac => {
+                // Spec: 6502.spec:286
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadY,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xad => {
+                // Spec: 6502.spec:287
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadAccumulator,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xae => {
+                // Spec: 6502.spec:288
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadX,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xb0 => {
+                // Spec: 6502.spec:289
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::BranchIfCarrySet,
+                    GeneratedAddressingMode::Relative,
+                    GeneratedCycleProfile::Branch,
+                )?;
+                Ok(())
+            }
+            0xb1 => {
+                // Spec: 6502.spec:290
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadAccumulator,
+                    GeneratedAddressingMode::IndirectIndexed,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0xb4 => {
+                // Spec: 6502.spec:291
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadY,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xb5 => {
+                // Spec: 6502.spec:292
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadAccumulator,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xb6 => {
+                // Spec: 6502.spec:293
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadX,
+                    GeneratedAddressingMode::ZeroPageY,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xb8 => {
+                // Spec: 6502.spec:294
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::ClearOverflow,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xb9 => {
+                // Spec: 6502.spec:295
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadAccumulator,
+                    GeneratedAddressingMode::AbsoluteY,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0xba => {
+                // Spec: 6502.spec:296
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::TransferStackToX,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xbc => {
+                // Spec: 6502.spec:297
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadY,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0xbd => {
+                // Spec: 6502.spec:298
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadAccumulator,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0xbe => {
+                // Spec: 6502.spec:299
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::LoadX,
+                    GeneratedAddressingMode::AbsoluteY,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0xc0 => {
+                // Spec: 6502.spec:300
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::CompareY,
+                    GeneratedAddressingMode::Immediate,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xc1 => {
+                // Spec: 6502.spec:301
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::CompareAccumulator,
+                    GeneratedAddressingMode::IndexedIndirect,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xc4 => {
+                // Spec: 6502.spec:302
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::CompareY,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xc5 => {
+                // Spec: 6502.spec:303
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::CompareAccumulator,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xc6 => {
+                // Spec: 6502.spec:304
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::Decrement,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::ReadModifyWrite,
+                )?;
+                Ok(())
+            }
+            0xc8 => {
+                // Spec: 6502.spec:305
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::IncrementY,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xc9 => {
+                // Spec: 6502.spec:306
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::CompareAccumulator,
+                    GeneratedAddressingMode::Immediate,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xca => {
+                // Spec: 6502.spec:307
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::DecrementX,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xcc => {
+                // Spec: 6502.spec:308
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::CompareY,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xcd => {
+                // Spec: 6502.spec:309
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::CompareAccumulator,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xce => {
+                // Spec: 6502.spec:310
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::Decrement,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::ReadModifyWrite,
+                )?;
+                Ok(())
+            }
+            0xd0 => {
+                // Spec: 6502.spec:311
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::BranchIfZeroClear,
+                    GeneratedAddressingMode::Relative,
+                    GeneratedCycleProfile::Branch,
+                )?;
+                Ok(())
+            }
+            0xd1 => {
+                // Spec: 6502.spec:312
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::CompareAccumulator,
+                    GeneratedAddressingMode::IndirectIndexed,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0xd5 => {
+                // Spec: 6502.spec:313
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::CompareAccumulator,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xd6 => {
+                // Spec: 6502.spec:314
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::Decrement,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::IndexingDummyThenOldAndNewWrite,
+                )?;
+                Ok(())
+            }
+            0xd8 => {
+                // Spec: 6502.spec:315
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::ClearDecimal,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xd9 => {
+                // Spec: 6502.spec:316
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::CompareAccumulator,
+                    GeneratedAddressingMode::AbsoluteY,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0xdd => {
+                // Spec: 6502.spec:317
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::CompareAccumulator,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0xde => {
+                // Spec: 6502.spec:318
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::Decrement,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::AbsoluteIndexedDummyThenOldAndNewWrite,
+                )?;
+                Ok(())
+            }
+            0xe0 => {
+                // Spec: 6502.spec:319
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::CompareX,
+                    GeneratedAddressingMode::Immediate,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xe1 => {
+                // Spec: 6502.spec:320
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::SubtractWithCarry,
+                    GeneratedAddressingMode::IndexedIndirect,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xe4 => {
+                // Spec: 6502.spec:321
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::CompareX,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xe5 => {
+                // Spec: 6502.spec:322
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::SubtractWithCarry,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xe6 => {
+                // Spec: 6502.spec:323
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::Increment,
+                    GeneratedAddressingMode::ZeroPage,
+                    GeneratedCycleProfile::ReadModifyWrite,
+                )?;
+                Ok(())
+            }
+            0xe8 => {
+                // Spec: 6502.spec:324
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::IncrementX,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xe9 => {
+                // Spec: 6502.spec:325
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::SubtractWithCarry,
+                    GeneratedAddressingMode::Immediate,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xea => {
+                // Spec: 6502.spec:326
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::Nop,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xec => {
+                // Spec: 6502.spec:327
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::CompareX,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xed => {
+                // Spec: 6502.spec:328
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::SubtractWithCarry,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xee => {
+                // Spec: 6502.spec:329
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::Increment,
+                    GeneratedAddressingMode::Absolute,
+                    GeneratedCycleProfile::ReadModifyWrite,
+                )?;
+                Ok(())
+            }
+            0xf0 => {
+                // Spec: 6502.spec:330
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::BranchIfZeroSet,
+                    GeneratedAddressingMode::Relative,
+                    GeneratedCycleProfile::Branch,
+                )?;
+                Ok(())
+            }
+            0xf1 => {
+                // Spec: 6502.spec:331
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::SubtractWithCarry,
+                    GeneratedAddressingMode::IndirectIndexed,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0xf5 => {
+                // Spec: 6502.spec:332
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::SubtractWithCarry,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::Standard,
+                )?;
                 Ok(())
             }
             0xf6 => {
-                // Spec: 6502.spec:94
-                let base = self.fetch_byte(bus);
-                self.read_cycle(bus, u16::from(base));
-                let address = u16::from(base.wrapping_add(self.x));
-                let old_value = self.read_cycle(bus, address);
-                self.write_cycle(bus, address, old_value);
-                let value = old_value.wrapping_add(1);
-                self.write_cycle(bus, address, value);
-                self.update_zero_and_negative(value);
+                // Spec: 6502.spec:333
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::Increment,
+                    GeneratedAddressingMode::ZeroPageX,
+                    GeneratedCycleProfile::IndexingDummyThenOldAndNewWrite,
+                )?;
+                Ok(())
+            }
+            0xf8 => {
+                // Spec: 6502.spec:334
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::SetDecimal,
+                    GeneratedAddressingMode::Implied,
+                    GeneratedCycleProfile::Standard,
+                )?;
+                Ok(())
+            }
+            0xf9 => {
+                // Spec: 6502.spec:335
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::SubtractWithCarry,
+                    GeneratedAddressingMode::AbsoluteY,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0xfd => {
+                // Spec: 6502.spec:336
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::SubtractWithCarry,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::PageCrossPenalty,
+                )?;
+                Ok(())
+            }
+            0xfe => {
+                // Spec: 6502.spec:337
+                self.execute_generated_operation(
+                    bus,
+                    GeneratedOperation::Increment,
+                    GeneratedAddressingMode::AbsoluteX,
+                    GeneratedCycleProfile::AbsoluteIndexedDummyThenOldAndNewWrite,
+                )?;
                 Ok(())
             }
             _ => Err(CpuError::UnsupportedOpcode(opcode)),

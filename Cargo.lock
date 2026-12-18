@@ -21,6 +21,8 @@ dependencies = [
  "emulatorverse-core",
  "emulatorverse-cpu6502-reference",
  "emulatorverse-spec",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

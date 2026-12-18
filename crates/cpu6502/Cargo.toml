@@ -3,6 +3,9 @@ name = "emulatorverse-cpu6502"
 version.workspace = true
 edition.workspace = true
 
+[features]
+conformance = []
+
 [dependencies]
 emulatorverse-core = { path = "../core" }
 
@@ -12,3 +15,20 @@ emulatorverse-spec = { path = "../spec" }
 
 [dev-dependencies]
 emulatorverse-cpu6502-reference = { path = "../cpu6502-reference" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[[test]]
+name = "single_step_tests"
+path = "tests/single_step_tests.rs"
+required-features = ["conformance"]
+
+[[test]]
+name = "klaus_functional"
+path = "tests/klaus_functional.rs"
+required-features = ["conformance"]
+
+[[test]]
+name = "klaus_interrupt"
+path = "tests/klaus_interrupt.rs"
+required-features = ["conformance"]

@@ -52,6 +52,7 @@ pub enum Register {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AddressRule {
     Implied,
+    Accumulator,
     Immediate,
     ZeroPage,
     ZeroPageIndex(Register),
@@ -73,6 +74,7 @@ pub enum CycleProfile {
     AlwaysDummy,
     ReadModifyWrite,
     IndexingDummyThenOldAndNewWrite,
+    AbsoluteIndexedDummyThenOldAndNewWrite,
     Branch,
     Named(String),
 }
@@ -246,6 +248,7 @@ fn format_opcode_inline(opcode: &OpcodeDecl) -> String {
 fn format_address(address: &AddressRule) -> String {
     match address {
         AddressRule::Implied => "implied".into(),
+        AddressRule::Accumulator => "accumulator".into(),
         AddressRule::Immediate => "immediate".into(),
         AddressRule::ZeroPage => "zero_page".into(),
         AddressRule::ZeroPageIndex(index) => format!("zero_page_index({})", register(*index)),
@@ -271,6 +274,9 @@ fn format_profile(profile: &CycleProfile) -> String {
         CycleProfile::ReadModifyWrite => "read_modify_write".into(),
         CycleProfile::IndexingDummyThenOldAndNewWrite => {
             "indexing_dummy_then_old_and_new_write".into()
+        }
+        CycleProfile::AbsoluteIndexedDummyThenOldAndNewWrite => {
+            "absolute_indexed_dummy_then_old_and_new_write".into()
         }
         CycleProfile::Branch => "branch".into(),
         CycleProfile::Named(name) => name.clone(),
@@ -534,6 +540,7 @@ fn validate_opcode<'a>(
             CycleProfile::Standard
                 | CycleProfile::ReadModifyWrite
                 | CycleProfile::IndexingDummyThenOldAndNewWrite
+                | CycleProfile::AbsoluteIndexedDummyThenOldAndNewWrite
                 | CycleProfile::Named(_)
         ),
         AccessCategory::Branch => *profile == CycleProfile::Branch,
@@ -904,8 +911,10 @@ impl Parser<'_> {
         let name = self.take_word()?;
         let plain = match name.as_str() {
             "implied" => Some(AddressRule::Implied),
+            "accumulator" => Some(AddressRule::Accumulator),
             "immediate" => Some(AddressRule::Immediate),
             "zero_page" => Some(AddressRule::ZeroPage),
+            "absolute" => Some(AddressRule::Absolute),
             "indexed_indirect" => Some(AddressRule::IndexedIndirect),
             "indirect_indexed" => Some(AddressRule::IndirectIndexed),
             "indirect" => Some(AddressRule::Indirect),
@@ -955,6 +964,9 @@ impl Parser<'_> {
             "read_modify_write" => CycleProfile::ReadModifyWrite,
             "indexing_dummy_then_old_and_new_write" => {
                 CycleProfile::IndexingDummyThenOldAndNewWrite
+            }
+            "absolute_indexed_dummy_then_old_and_new_write" => {
+                CycleProfile::AbsoluteIndexedDummyThenOldAndNewWrite
             }
             "branch" => CycleProfile::Branch,
             name => CycleProfile::Named(name.to_owned()),
@@ -1141,7 +1153,7 @@ overlay 2a03 on 6502 {
     #[test]
     fn checked_in_base_spec_parses() {
         let spec = parse("specs/6502.spec", include_str!("../../../specs/6502.spec")).unwrap();
-        assert_eq!(spec.opcodes.len(), 10);
+        assert_eq!(spec.opcodes.len(), 151);
         assert_eq!(spec.overlays.len(), 3);
         let indirect_y = spec
             .modes

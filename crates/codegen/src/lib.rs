@@ -71,67 +71,110 @@ fn generate_behavior(
     address: &AddressRule,
     mode: &emulatorverse_spec::ModeDecl,
 ) -> Result<String, GenerateError> {
-    let result = match (category, semantics, address) {
-        (AccessCategory::Read, "load_accumulator", AddressRule::Immediate)
-            if mode.read == CycleProfile::Standard =>
-        {
-            "let value = self.fetch_byte(bus);\nself.a = value;\nself.update_zero_and_negative(value);"
-        }
-        (AccessCategory::Read, "load_accumulator", AddressRule::AbsoluteIndex(Register::X))
-            if mode.read == CycleProfile::PageCrossPenalty =>
-        {
-            "let low = u16::from(self.fetch_byte(bus));\nlet base = low | (u16::from(self.fetch_byte(bus)) << 8);\nlet effective = base.wrapping_add(u16::from(self.x));\nif (base & 0xff00) != (effective & 0xff00) {\n    let wrong_page = (base & 0xff00) | (effective & 0x00ff);\n    self.read_cycle(bus, wrong_page);\n}\nlet value = self.read_cycle(bus, effective);\nself.a = value;\nself.update_zero_and_negative(value);"
-        }
-        (AccessCategory::Write, "store_accumulator", AddressRule::ZeroPage)
-            if mode.write == CycleProfile::Standard =>
-        {
-            "let address = u16::from(self.fetch_byte(bus));\nself.write_cycle(bus, address, self.a);"
-        }
-        (AccessCategory::Write, "store_accumulator", AddressRule::ZeroPagePointerIndex(Register::Y))
-            if mode.write == CycleProfile::AlwaysDummy =>
-        {
-            "let pointer = self.fetch_byte(bus);\nlet low = u16::from(self.read_cycle(bus, u16::from(pointer)));\nlet high_pointer = pointer.wrapping_add(1);\nlet high = u16::from(self.read_cycle(bus, u16::from(high_pointer)));\nlet base = low | (high << 8);\nlet effective = base.wrapping_add(u16::from(self.y));\nlet wrong_page = (base & 0xff00) | (effective & 0x00ff);\nself.read_cycle(bus, wrong_page);\nself.write_cycle(bus, effective, self.a);"
-        }
-        (AccessCategory::ReadModifyWrite, "increment", AddressRule::ZeroPage)
-            if mode.rmw == CycleProfile::ReadModifyWrite =>
-        {
-            "let address = u16::from(self.fetch_byte(bus));\nlet old_value = self.read_cycle(bus, address);\nself.write_cycle(bus, address, old_value);\nlet value = old_value.wrapping_add(1);\nself.write_cycle(bus, address, value);\nself.update_zero_and_negative(value);"
-        }
-        (AccessCategory::ReadModifyWrite, "increment", AddressRule::ZeroPageIndex(Register::X))
-            if mode.rmw == CycleProfile::IndexingDummyThenOldAndNewWrite =>
-        {
-            "let base = self.fetch_byte(bus);\nself.read_cycle(bus, u16::from(base));\nlet address = u16::from(base.wrapping_add(self.x));\nlet old_value = self.read_cycle(bus, address);\nself.write_cycle(bus, address, old_value);\nlet value = old_value.wrapping_add(1);\nself.write_cycle(bus, address, value);\nself.update_zero_and_negative(value);"
-        }
-        (AccessCategory::Branch, "branch_if_zero_clear", AddressRule::Relative)
-            if mode.read == CycleProfile::Branch =>
-        {
-            "let offset = self.fetch_byte(bus) as i8;\nif self.status & FLAG_ZERO == 0 {\n    let old_pc = self.pc;\n    let target = old_pc.wrapping_add_signed(i16::from(offset));\n    self.read_cycle(bus, old_pc);\n    if (old_pc & 0xff00) != (target & 0xff00) {\n        let wrong_page = (old_pc & 0xff00) | (target & 0x00ff);\n        self.read_cycle(bus, wrong_page);\n    }\n    self.pc = target;\n}"
-        }
-        (AccessCategory::Control, "push_accumulator", AddressRule::Implied)
-            if mode.read == CycleProfile::Standard =>
-        {
-            "self.read_cycle(bus, self.pc);\nself.push(bus, self.a);"
-        }
-        (AccessCategory::Control, "pull_accumulator", AddressRule::Implied)
-            if mode.read == CycleProfile::Standard =>
-        {
-            "self.read_cycle(bus, self.pc);\nself.read_cycle(bus, 0x0100 | u16::from(self.sp));\nself.a = self.pop(bus);\nself.update_zero_and_negative(self.a);"
-        }
-        (AccessCategory::Control, "jump_indirect_nmos", AddressRule::Pointer)
-            if matches!(
-                &mode.read,
-                CycleProfile::Named(name) if name == "nmos_indirect_jmp_sequence"
-            ) =>
-        {
-            "let low = u16::from(self.fetch_byte(bus));\nlet pointer = low | (u16::from(self.fetch_byte(bus)) << 8);\nlet high_address = if pointer & 0x00ff == 0x00ff {\n    pointer & 0xff00\n} else {\n    pointer + 1\n};\nlet target_low = u16::from(self.read_cycle(bus, pointer));\nlet target_high = u16::from(self.read_cycle(bus, high_address));\nself.pc = target_low | (target_high << 8);"
-        }
+    let operation = match semantics {
+        "load_accumulator" => "LoadAccumulator",
+        "load_x" => "LoadX",
+        "load_y" => "LoadY",
+        "store_accumulator" => "StoreAccumulator",
+        "store_x" => "StoreX",
+        "store_y" => "StoreY",
+        "or_accumulator" => "OrAccumulator",
+        "and_accumulator" => "AndAccumulator",
+        "xor_accumulator" => "XorAccumulator",
+        "add_with_carry" => "AddWithCarry",
+        "subtract_with_carry" => "SubtractWithCarry",
+        "compare_accumulator" => "CompareAccumulator",
+        "compare_x" => "CompareX",
+        "compare_y" => "CompareY",
+        "bit_test" => "BitTest",
+        "arithmetic_shift_left" => "ArithmeticShiftLeft",
+        "logical_shift_right" => "LogicalShiftRight",
+        "rotate_left" => "RotateLeft",
+        "rotate_right" => "RotateRight",
+        "increment" => "Increment",
+        "decrement" => "Decrement",
+        "branch_if_negative_set" => "BranchIfNegativeSet",
+        "branch_if_overflow_clear" => "BranchIfOverflowClear",
+        "branch_if_overflow_set" => "BranchIfOverflowSet",
+        "branch_if_carry_clear" => "BranchIfCarryClear",
+        "branch_if_carry_set" => "BranchIfCarrySet",
+        "branch_if_zero_set" => "BranchIfZeroSet",
+        "branch_if_zero_clear" => "BranchIfZeroClear",
+        "branch_if_negative_clear" => "BranchIfNegativeClear",
+        "jump_absolute" => "JumpAbsolute",
+        "jump_indirect_nmos" => "JumpIndirectNmos",
+        "jump_subroutine" => "JumpSubroutine",
+        "return_from_subroutine" => "ReturnFromSubroutine",
+        "return_from_interrupt" => "ReturnFromInterrupt",
+        "software_interrupt" => "SoftwareInterrupt",
+        "push_accumulator" => "PushAccumulator",
+        "pull_accumulator" => "PullAccumulator",
+        "push_status" => "PushStatus",
+        "pull_status" => "PullStatus",
+        "transfer_a_to_x" => "TransferAToX",
+        "transfer_a_to_y" => "TransferAToY",
+        "transfer_x_to_a" => "TransferXToA",
+        "transfer_y_to_a" => "TransferYToA",
+        "transfer_x_to_stack" => "TransferXToStack",
+        "transfer_stack_to_x" => "TransferStackToX",
+        "increment_x" => "IncrementX",
+        "decrement_x" => "DecrementX",
+        "increment_y" => "IncrementY",
+        "decrement_y" => "DecrementY",
+        "clear_carry" => "ClearCarry",
+        "set_carry" => "SetCarry",
+        "clear_interrupt_disable" => "ClearInterruptDisable",
+        "set_interrupt_disable" => "SetInterruptDisable",
+        "clear_overflow" => "ClearOverflow",
+        "clear_decimal" => "ClearDecimal",
+        "set_decimal" => "SetDecimal",
+        "nop" => "Nop",
         _ => {
             return Err(GenerateError(format!(
-                "unsupported spec behavior: {category:?} operation '{semantics}' with mode {address:?}"
+                "unsupported spec semantics '{semantics}' for {category:?}"
             )))
         }
     };
-    Ok(result.to_owned())
+    let addressing_mode = match address {
+        AddressRule::Implied => "Implied",
+        AddressRule::Accumulator => "Accumulator",
+        AddressRule::Immediate => "Immediate",
+        AddressRule::ZeroPage => "ZeroPage",
+        AddressRule::ZeroPageIndex(Register::X) => "ZeroPageX",
+        AddressRule::ZeroPageIndex(Register::Y) => "ZeroPageY",
+        AddressRule::Absolute => "Absolute",
+        AddressRule::AbsoluteIndex(Register::X) => "AbsoluteX",
+        AddressRule::AbsoluteIndex(Register::Y) => "AbsoluteY",
+        AddressRule::IndexedIndirect => "IndexedIndirect",
+        AddressRule::IndirectIndexed | AddressRule::ZeroPagePointerIndex(Register::Y) => {
+            "IndirectIndexed"
+        }
+        AddressRule::ZeroPagePointerIndex(Register::X) => "IndexedIndirect",
+        AddressRule::Indirect => "Indirect",
+        AddressRule::Relative => "Relative",
+        AddressRule::Pointer => "Pointer",
+    };
+    let profile = match category {
+        AccessCategory::Read | AccessCategory::Branch | AccessCategory::Control => &mode.read,
+        AccessCategory::Write => &mode.write,
+        AccessCategory::ReadModifyWrite => &mode.rmw,
+    };
+    let profile_name = match profile {
+        CycleProfile::Invalid => "Invalid",
+        CycleProfile::Standard => "Standard",
+        CycleProfile::PageCrossPenalty => "PageCrossPenalty",
+        CycleProfile::AlwaysDummy => "AlwaysDummy",
+        CycleProfile::ReadModifyWrite => "ReadModifyWrite",
+        CycleProfile::IndexingDummyThenOldAndNewWrite => "IndexingDummyThenOldAndNewWrite",
+        CycleProfile::AbsoluteIndexedDummyThenOldAndNewWrite => {
+            "AbsoluteIndexedDummyThenOldAndNewWrite"
+        }
+        CycleProfile::Branch => "Branch",
+        CycleProfile::Named(_) => "Named",
+    };
+    Ok(format!(
+        "self.execute_generated_operation(bus, GeneratedOperation::{operation}, GeneratedAddressingMode::{addressing_mode}, GeneratedCycleProfile::{profile_name})"
+    ))
 }
 
 fn write_arm(
@@ -151,17 +194,16 @@ fn write_arm(
         opcode.location.line
     )
     .map_err(|error| GenerateError(error.to_string()))?;
-    for line in behavior.lines() {
-        let leading_spaces = line
-            .chars()
-            .take_while(|character| *character == ' ')
-            .count();
-        output.push_str("                ");
-        output.push_str(&" ".repeat(leading_spaces));
-        writeln!(output, "{}", &line[leading_spaces..])
+    let arguments = behavior
+        .strip_prefix("self.execute_generated_operation(")
+        .and_then(|value| value.strip_suffix(')'))
+        .ok_or_else(|| GenerateError("invalid generated operation call".into()))?;
+    output.push_str("                self.execute_generated_operation(\n");
+    for argument in arguments.split(", ") {
+        writeln!(output, "                    {argument},")
             .map_err(|error| GenerateError(error.to_string()))?;
     }
-    output.push_str("                Ok(())\n            }\n");
+    output.push_str("                )?;\n                Ok(())\n            }\n");
     Ok(())
 }
 
@@ -204,8 +246,14 @@ mod tests {
             .find(|mode| mode.name == "abs_x_read")
             .unwrap()
             .read = CycleProfile::Standard;
-        let error = generate_bootstrap(&spec).unwrap_err();
-        assert!(error.to_string().contains("unsupported spec behavior"));
-        assert!(error.to_string().contains("AbsoluteIndex(X)"));
+        let generated = generate_bootstrap(&spec).unwrap();
+        let abs_x_arm = generated
+            .split("0xbd =>")
+            .nth(1)
+            .unwrap()
+            .split("0xa9 =>")
+            .next()
+            .unwrap();
+        assert!(abs_x_arm.contains("GeneratedCycleProfile::Standard"));
     }
 }

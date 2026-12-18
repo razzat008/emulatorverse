@@ -46,11 +46,12 @@
   - `cargo fmt --all -- --check`
 - Phase 3 complete.
 
-## Phase 4: Generated CPU bootstrap
+## Phase 4: Generated documented CPU
 
 - `emulatorverse-cpu6502` uses its build script to parse checked-in `specs/6502.spec` and generate a local Rust dispatch through `emulatorverse-codegen`; no network or runtime generator is used.
-- The generated bootstrap covers immediate LDA, zero-page STA and INC, BNE, PHA/PLA, and NMOS indirect JMP.
-- Generated arms carry source-spec locations. Snapshot tests cover generated output; differential tests compare registers, status, memory, cycles, and ordered bus traces against the reference CPU, including a seeded instruction stream.
+- The spec declares all 151 documented NMOS 6502 opcodes, and generated dispatch covers their read, write, read-modify-write, branch, stack, and control-flow behavior across the supported addressing modes.
+- Generated arms carry source-spec locations. Snapshot tests cover generated output; differential tests compare registers, status, memory, cycles, and ordered bus traces against the reference CPU, including indexed/page-crossing, branch boundary, indirect-pointer-wrap, and seeded instruction cases.
+- The generated CPU passes both Klaus Dormann functional/interrupt programs and all documented-opcode Tom Harte SingleStepTests, including bus traces.
 - Validation passed:
   - `cargo test --workspace --all-features`
   - `cargo clippy --workspace --all-targets --all-features -- -D warnings`

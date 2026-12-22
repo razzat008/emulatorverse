@@ -5,6 +5,7 @@ struct TestBus {
     memory: [u8; 65536],
     accesses: Vec<u16>,
     nmi: bool,
+    irq: bool,
 }
 
 impl Default for TestBus {
@@ -13,6 +14,7 @@ impl Default for TestBus {
             memory: [0; 65536],
             accesses: Vec::new(),
             nmi: false,
+            irq: false,
         }
     }
 }
@@ -30,6 +32,10 @@ impl Bus for TestBus {
 
     fn nmi_pending(&mut self) -> bool {
         std::mem::take(&mut self.nmi)
+    }
+
+    fn irq_asserted(&self) -> bool {
+        self.irq
     }
 }
 
@@ -113,6 +119,20 @@ fn mos_6507_does_not_accept_nmi_pin_events() {
     cpu.pc = 0x8000;
     bus.memory[0] = 0xea;
     bus.nmi = true;
+
+    cpu.step(&mut bus).unwrap();
+
+    assert_eq!(cpu.pc, 0x8001);
+}
+
+#[test]
+fn mos_6507_does_not_accept_irq_pin_events() {
+    let mut cpu = GeneratedCpu::with_variant(CpuVariant::Mos6507);
+    let mut bus = TestBus::default();
+    cpu.pc = 0x8000;
+    cpu.status &= !0x04; // Enable IRQs.
+    bus.memory[0] = 0xea; // NOP, visible through the 6507's 13-bit bus.
+    bus.irq = true;
 
     cpu.step(&mut bus).unwrap();
 

@@ -132,9 +132,13 @@ fn mos_6507_does_not_accept_irq_pin_events() {
     cpu.pc = 0x8000;
     cpu.status &= !0x04; // Enable IRQs.
     bus.memory[0] = 0xea; // NOP, visible through the 6507's 13-bit bus.
+    bus.memory[1] = 0xea;
     bus.irq = true;
+    bus.memory[0x1ffe] = 0x34;
+    bus.memory[0x1fff] = 0x12;
 
     cpu.step(&mut bus).unwrap();
+    cpu.step(&mut bus).unwrap();
 
-    assert_eq!(cpu.pc, 0x8001);
+    assert_eq!(cpu.pc, 0x8002);
 }

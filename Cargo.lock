@@ -37,6 +37,10 @@ dependencies = [
 [[package]]
 name = "emulatorverse-devices"
 version = "0.1.0"
+dependencies = [
+ "emulatorverse-core",
+ "emulatorverse-cpu6502",
+]
 
 [[package]]
 name = "emulatorverse-machine-nes"

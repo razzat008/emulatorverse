@@ -148,6 +148,49 @@ pub struct CpuSpec {
     pub overlays: Vec<VariantOverlay>,
 }
 
+impl CpuSpec {
+    /// Resolve feature overrides for a variant, inheriting its overlay base.
+    /// The parser/validator is responsible for rejecting unknown bases and
+    /// cycles; `None` is returned when the requested variant has no overlay.
+    pub fn variant_features(&self, variant: &str) -> Option<BTreeMap<String, String>> {
+        if variant == "6502" {
+            return Some(BTreeMap::new());
+        }
+
+        fn collect(
+            spec: &CpuSpec,
+            variant: &str,
+            visiting: &mut BTreeSet<String>,
+            features: &mut BTreeMap<String, String>,
+        ) -> bool {
+            if variant == "6502" {
+                return true;
+            }
+            if !visiting.insert(variant.to_owned()) {
+                return false;
+            }
+            let Some(overlay) = spec.overlays.iter().find(|overlay| overlay.name == variant) else {
+                visiting.remove(variant);
+                return false;
+            };
+            if !collect(spec, &overlay.base, visiting, features) {
+                visiting.remove(variant);
+                return false;
+            }
+            for change in &overlay.changes {
+                if let OverlayChange::SetFeature { name, value, .. } = change {
+                    features.insert(name.clone(), value.clone());
+                }
+            }
+            visiting.remove(variant);
+            true
+        }
+
+        let mut features = BTreeMap::new();
+        collect(self, variant, &mut BTreeSet::new(), &mut features).then_some(features)
+    }
+}
+
 /// Parse a CPU spec using its path for diagnostic locations.
 pub fn parse_file(path: impl AsRef<Path>) -> Result<CpuSpec, SpecError> {
     let path = path.as_ref();
@@ -1074,6 +1117,19 @@ impl Parser<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn variant_features_inherit_and_apply_overlay_values() {
+        let spec = parse("6502.spec", include_str!("../../../specs/6502.spec")).unwrap();
+
+        let two_a03 = spec.variant_features("2a03").unwrap();
+        assert_eq!(two_a03.get("decimal").map(String::as_str), Some("false"));
+
+        let atari = spec.variant_features("6507").unwrap();
+        assert_eq!(atari.get("address_bits").map(String::as_str), Some("13"));
+        assert_eq!(atari.get("irq_pin").map(String::as_str), Some("false"));
+        assert_eq!(atari.get("nmi_pin").map(String::as_str), Some("false"));
+    }
 
     const EXAMPLE: &str = r#"
 mode abs_x_read = absolute_index(X) {

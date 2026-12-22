@@ -122,8 +122,8 @@ pub enum CpuVariant {
     Mos6510,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
 /// CPU state configured for a selected 6502-family variant.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GeneratedCpu {
     pub a: u8,
     pub x: u8,
@@ -134,6 +134,7 @@ pub struct GeneratedCpu {
     cycles: u64,
     pending_interrupt: Option<InterruptKind>,
     variant: CpuVariant,
+    undocumented_opcodes: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,6 +155,10 @@ impl GeneratedCpu {
     }
 
     pub fn with_variant(variant: CpuVariant) -> Self {
+        Self::with_variant_and_undocumented(variant, false)
+    }
+
+    pub fn with_variant_and_undocumented(variant: CpuVariant, undocumented_opcodes: bool) -> Self {
         Self {
             a: 0,
             x: 0,
@@ -164,19 +169,31 @@ impl GeneratedCpu {
             cycles: 0,
             pending_interrupt: None,
             variant,
+            undocumented_opcodes,
         }
     }
 
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> Result<StepResult, CpuError> {
         let starting_cycles = self.cycles;
         if let Some(interrupt) = self.pending_interrupt.take() {
-            self.enter_interrupt(bus, interrupt);
-            return Ok(StepResult {
-                cycles: self.cycles - starting_cycles,
-            });
+            let pin = match interrupt {
+                InterruptKind::Nmi => "nmi_pin",
+                InterruptKind::Irq => "irq_pin",
+            };
+            if self.variant_feature(pin) != Some("false") {
+                self.enter_interrupt(bus, interrupt);
+                return Ok(StepResult {
+                    cycles: self.cycles - starting_cycles,
+                });
+            }
         }
         let opcode = self.fetch_byte(bus);
-        self.execute_generated(bus, opcode)?;
+        match self.execute_generated(bus, opcode) {
+            Err(CpuError::UnsupportedOpcode(_)) if self.undocumented_opcodes => {
+                self.execute_generated_with_undocumented(bus, opcode)?;
+            }
+            result => result?,
+        }
         self.normalize_status();
         Ok(StepResult {
             cycles: self.cycles - starting_cycles,
@@ -184,10 +201,26 @@ impl GeneratedCpu {
     }
 
     fn bus_address(&self, address: u16) -> u16 {
-        match self.variant {
-            CpuVariant::Mos6507 => address & 0x1fff,
-            CpuVariant::Mos6502 | CpuVariant::Ricoh2A03 | CpuVariant::Mos6510 => address,
+        match self
+            .variant_feature("address_bits")
+            .and_then(|value| value.parse::<u8>().ok())
+        {
+            Some(bits @ 1..=15) => address & ((1u16 << bits) - 1),
+            _ => address,
         }
+    }
+
+    fn variant_name(&self) -> &'static str {
+        match self.variant {
+            CpuVariant::Mos6502 => "6502",
+            CpuVariant::Ricoh2A03 => "2a03",
+            CpuVariant::Mos6507 => "6507",
+            CpuVariant::Mos6510 => "6510",
+        }
+    }
+
+    fn variant_feature(&self, feature: &str) -> Option<&'static str> {
+        generated_variant_feature(self.variant_name(), feature)
     }
 
     fn read_cycle<B: Bus>(&mut self, bus: &mut B, address: u16) -> u8 {
@@ -552,7 +585,7 @@ impl GeneratedCpu {
         let carry = u16::from(self.status & FLAG_CARRY != 0);
         let sum = u16::from(self.a) + u16::from(value) + carry;
         let binary = sum as u8;
-        if self.status & FLAG_DECIMAL != 0 && self.variant != CpuVariant::Ricoh2A03 {
+        if self.status & FLAG_DECIMAL != 0 && self.variant_feature("decimal") != Some("false") {
             let mut low = u16::from(self.a & 0x0f) + u16::from(value & 0x0f) + carry;
             let mut high = u16::from(self.a >> 4) + u16::from(value >> 4);
             if low > 9 {
@@ -592,7 +625,7 @@ impl GeneratedCpu {
             ((self.a ^ binary) & (self.a ^ value) & 0x80) != 0,
         );
         self.update_zero_and_negative(binary);
-        if self.status & FLAG_DECIMAL != 0 && self.variant != CpuVariant::Ricoh2A03 {
+        if self.status & FLAG_DECIMAL != 0 && self.variant_feature("decimal") != Some("false") {
             let mut low = i16::from(self.a & 0x0f) - i16::from(value & 0x0f) - borrow;
             let mut high = i16::from(self.a >> 4) - i16::from(value >> 4);
             if low < 0 {
@@ -757,13 +790,11 @@ impl GeneratedCpu {
     }
 
     fn poll_interrupts<B: Bus>(&mut self, bus: &mut B) {
-        if self.variant == CpuVariant::Mos6507 {
-            return;
-        }
-        if bus.nmi_pending() {
+        if self.variant_feature("nmi_pin") != Some("false") && bus.nmi_pending() {
             self.pending_interrupt = Some(InterruptKind::Nmi);
         } else if self.pending_interrupt.is_none()
             && self.status & FLAG_INTERRUPT_DISABLE == 0
+            && self.variant_feature("irq_pin") != Some("false")
             && bus.irq_asserted()
         {
             self.pending_interrupt = Some(InterruptKind::Irq);
@@ -789,3 +820,5 @@ impl GeneratedCpu {
 }
 
 include!(concat!(env!("OUT_DIR"), "/bootstrap.rs"));
+include!(concat!(env!("OUT_DIR"), "/undocumented.rs"));
+include!(concat!(env!("OUT_DIR"), "/variant_features.rs"));

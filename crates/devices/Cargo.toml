@@ -2,3 +2,7 @@
 name = "emulatorverse-devices"
 version.workspace = true
 edition.workspace = true
+
+[dev-dependencies]
+emulatorverse-core = { path = "../core" }
+emulatorverse-cpu6502 = { path = "../cpu6502" }

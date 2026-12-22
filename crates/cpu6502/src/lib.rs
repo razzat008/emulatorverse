@@ -112,8 +112,18 @@ enum GeneratedCycleProfile {
     Named,
 }
 
-/// Spec-generated CPU state. Only the bootstrap instruction slice is present.
+/// Supported 6502-family execution profiles.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CpuVariant {
+    #[default]
+    Mos6502,
+    Ricoh2A03,
+    Mos6507,
+    Mos6510,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// CPU state configured for a selected 6502-family variant.
 pub struct GeneratedCpu {
     pub a: u8,
     pub x: u8,
@@ -123,6 +133,7 @@ pub struct GeneratedCpu {
     pub pc: u16,
     cycles: u64,
     pending_interrupt: Option<InterruptKind>,
+    variant: CpuVariant,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,6 +150,10 @@ impl Default for GeneratedCpu {
 
 impl GeneratedCpu {
     pub fn new() -> Self {
+        Self::with_variant(CpuVariant::Mos6502)
+    }
+
+    pub fn with_variant(variant: CpuVariant) -> Self {
         Self {
             a: 0,
             x: 0,
@@ -148,6 +163,7 @@ impl GeneratedCpu {
             pc: 0,
             cycles: 0,
             pending_interrupt: None,
+            variant,
         }
     }
 
@@ -167,9 +183,16 @@ impl GeneratedCpu {
         })
     }
 
+    fn bus_address(&self, address: u16) -> u16 {
+        match self.variant {
+            CpuVariant::Mos6507 => address & 0x1fff,
+            CpuVariant::Mos6502 | CpuVariant::Ricoh2A03 | CpuVariant::Mos6510 => address,
+        }
+    }
+
     fn read_cycle<B: Bus>(&mut self, bus: &mut B, address: u16) -> u8 {
         loop {
-            let value = bus.read(address);
+            let value = bus.read(self.bus_address(address));
             self.cycles = self.cycles.saturating_add(1);
             if bus.rdy() {
                 return value;
@@ -178,7 +201,7 @@ impl GeneratedCpu {
     }
 
     fn write_cycle<B: Bus>(&mut self, bus: &mut B, address: u16, value: u8) {
-        bus.write(address, value);
+        bus.write(self.bus_address(address), value);
         self.cycles = self.cycles.saturating_add(1);
     }
 
@@ -529,7 +552,7 @@ impl GeneratedCpu {
         let carry = u16::from(self.status & FLAG_CARRY != 0);
         let sum = u16::from(self.a) + u16::from(value) + carry;
         let binary = sum as u8;
-        if self.status & FLAG_DECIMAL != 0 {
+        if self.status & FLAG_DECIMAL != 0 && self.variant != CpuVariant::Ricoh2A03 {
             let mut low = u16::from(self.a & 0x0f) + u16::from(value & 0x0f) + carry;
             let mut high = u16::from(self.a >> 4) + u16::from(value >> 4);
             if low > 9 {
@@ -569,7 +592,7 @@ impl GeneratedCpu {
             ((self.a ^ binary) & (self.a ^ value) & 0x80) != 0,
         );
         self.update_zero_and_negative(binary);
-        if self.status & FLAG_DECIMAL != 0 {
+        if self.status & FLAG_DECIMAL != 0 && self.variant != CpuVariant::Ricoh2A03 {
             let mut low = i16::from(self.a & 0x0f) - i16::from(value & 0x0f) - borrow;
             let mut high = i16::from(self.a >> 4) - i16::from(value >> 4);
             if low < 0 {
@@ -734,6 +757,9 @@ impl GeneratedCpu {
     }
 
     fn poll_interrupts<B: Bus>(&mut self, bus: &mut B) {
+        if self.variant == CpuVariant::Mos6507 {
+            return;
+        }
         if bus.nmi_pending() {
             self.pending_interrupt = Some(InterruptKind::Nmi);
         } else if self.pending_interrupt.is_none()

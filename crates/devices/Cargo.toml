@@ -2,7 +2,10 @@
 name = "emulatorverse-devices"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Mirrored RAM, ROM, address decoding and a MOS 6510 I/O port for Emulatorverse"
 
 [dev-dependencies]
-emulatorverse-core = { path = "../core" }
-emulatorverse-cpu6502 = { path = "../cpu6502" }
+emulatorverse-core = { path = "../core", version = "0.1.0" }
+emulatorverse-cpu6502 = { path = "../cpu6502", version = "0.1.0" }

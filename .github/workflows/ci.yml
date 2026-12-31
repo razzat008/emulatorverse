@@ -22,5 +22,15 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Run tests
         run: cargo test --workspace
+      - name: Check public API documentation
+        env:
+          RUSTDOCFLAGS: -D warnings -D missing_docs
+        run: cargo doc --workspace --no-deps --all-features
+      - name: Run examples
+        run: |
+          cargo run --locked -p emulatorverse-cpu6502 --example step
+          cargo run --locked -p emulatorverse-machine-toy --example counter
+      - name: Verify publishable archives together
+        run: cargo package --locked --workspace --exclude 'emulatorverse-machine-*'
       - name: Test test-data fetch script
         run: bash tests/test-fetch-test-data.sh

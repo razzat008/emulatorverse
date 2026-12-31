@@ -4,10 +4,10 @@
 
 **Blocked by:** 09: Device framework and toy machine.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The NES machine loads and validates iNES cartridges.
-- [ ] Mapper 0 maps cartridge data into the NES machine correctly.
-- [ ] The NES machine connects the 2A03 CPU to the required memory and device behavior.
-- [ ] `nestest.nes` produces a matching reference log.
-- [ ] The machine can execute a test program far enough to expose CPU and memory-mapping results through the public machine API.
+- [x] The NES machine loads and validates iNES cartridges.
+- [x] Mapper 0 maps cartridge data into the NES machine correctly.
+- [x] The NES machine connects the 2A03 CPU to the required memory and device behavior.
+- [x] `nestest.nes` produces a matching reference log.
+- [x] The machine can execute a test program far enough to expose CPU and memory-mapping results through the public machine API.

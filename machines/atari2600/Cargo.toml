@@ -1,0 +1,11 @@
+[package]
+name = "emulatorverse-machine-atari2600"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+emulatorverse-core = { path = "../../crates/core" }
+emulatorverse-cpu6502 = { path = "../../crates/cpu6502" }
+emulatorverse-devices = { path = "../../crates/devices" }

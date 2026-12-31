@@ -4,9 +4,9 @@
 
 **Blocked by:** 11: NES PPU rendering and display example; 12: NES controller input and OAM DMA; 13: Basic NES APU behavior.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A small set of common mappers beyond mapper 0 is supported and covered by targeted tests.
-- [ ] A mapper-0 game boots and is playable through the public machine API and minimal frontend.
-- [ ] Applicable CPU, PPU, and APU test ROMs pass.
-- [ ] Test data remains downloaded by script and is not vendored where licensing is unclear.
+- [x] A small set of common mappers beyond mapper 0 is supported and covered by targeted tests.
+- [x] A mapper-0 game boots and is playable through the public machine API and minimal frontend.
+- [x] Applicable CPU, PPU, and APU test ROMs pass.
+- [x] Test data remains downloaded by script and is not vendored where licensing is unclear.

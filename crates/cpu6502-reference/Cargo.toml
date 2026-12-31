@@ -2,9 +2,12 @@
 name = "emulatorverse-cpu6502-reference"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Handwritten NMOS 6502 reference interpreter for differential testing"
 
 [dependencies]
-emulatorverse-core = { path = "../core" }
+emulatorverse-core = { path = "../core", version = "0.1.0" }
 
 [features]
 conformance = []

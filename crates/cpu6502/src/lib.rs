@@ -1,28 +1,55 @@
-//! Spec-generated bootstrap implementation of the 6502 CPU.
+#![doc = include_str!("../README.md")]
 
 use emulatorverse_core::Bus;
 
+/// Arithmetic carry or inverted borrow.
 pub const FLAG_CARRY: u8 = 0x01;
+/// Zero result.
 pub const FLAG_ZERO: u8 = 0x02;
+/// Mask level-triggered IRQs.
 pub const FLAG_INTERRUPT_DISABLE: u8 = 0x04;
+/// Decimal arithmetic mode, ignored by the 2A03 ALU.
 pub const FLAG_DECIMAL: u8 = 0x08;
+/// Marker in status bytes pushed by BRK or PHP.
 pub const FLAG_BREAK: u8 = 0x10;
+/// Reserved status bit, normally set.
 pub const FLAG_UNUSED: u8 = 0x20;
+/// Signed arithmetic overflow.
 pub const FLAG_OVERFLOW: u8 = 0x40;
+/// High bit of the most recent flag-setting result.
 pub const FLAG_NEGATIVE: u8 = 0x80;
 
+/// Timing for one completed instruction or interrupt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StepResult {
+    /// Bus cycles including stalled reads.
     pub cycles: u64,
 }
 
+/// An instruction that the current dispatch tables cannot execute.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CpuError {
+    /// The fetched opcode byte has no enabled implementation.
     UnsupportedOpcode(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum GeneratedOperation {
+    Anc,
+    Alr,
+    Arr,
+    Axs,
+    Shx,
+    Shy,
+    Lax,
+    Sax,
+    Discard,
+    Slo,
+    Rla,
+    Sre,
+    Rra,
+    Isc,
+    Dcp,
     LoadAccumulator,
     LoadX,
     LoadY,
@@ -115,21 +142,31 @@ enum GeneratedCycleProfile {
 /// Supported 6502-family execution profiles.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CpuVariant {
+    /// NMOS 6502 with decimal arithmetic.
     #[default]
     Mos6502,
+    /// NES CPU with binary arithmetic regardless of the decimal flag.
     Ricoh2A03,
+    /// 13-bit external address bus and no IRQ or NMI pins.
     Mos6507,
+    /// 6502 execution with a machine-mapped I/O port.
     Mos6510,
 }
 
 /// CPU state configured for a selected 6502-family variant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GeneratedCpu {
+    /// Accumulator.
     pub a: u8,
+    /// X index register.
     pub x: u8,
+    /// Y index register.
     pub y: u8,
+    /// Stack offset in page one.
     pub sp: u8,
+    /// Packed processor flags.
     pub status: u8,
+    /// Logical address of the next instruction.
     pub pc: u16,
     cycles: u64,
     pending_interrupt: Option<InterruptKind>,
@@ -143,6 +180,14 @@ enum InterruptKind {
     Nmi,
 }
 
+impl emulatorverse_core::Processor for GeneratedCpu {
+    type Error = CpuError;
+
+    fn step<B: Bus>(&mut self, bus: &mut B) -> Result<u64, CpuError> {
+        GeneratedCpu::step(self, bus).map(|result| result.cycles)
+    }
+}
+
 impl Default for GeneratedCpu {
     fn default() -> Self {
         Self::new()
@@ -150,14 +195,30 @@ impl Default for GeneratedCpu {
 }
 
 impl GeneratedCpu {
+    /// Initialize a freshly constructed CPU from the mapped reset vector.
+    /// The reader sees physical addresses (e.g. `$1FFC` on the 6507).
+    /// Like the machine examples, this starts at the first instruction;
+    /// it does not simulate reset cycles or reset a running machine.
+    pub fn with_reset_vector(mut self, mut read: impl FnMut(u16) -> u8) -> Self {
+        self.pc = u16::from_le_bytes([
+            read(self.bus_address(0xfffc)),
+            read(self.bus_address(0xfffd)),
+        ]);
+        self.status |= FLAG_INTERRUPT_DISABLE;
+        self
+    }
+
+    /// Construct a documented-opcode MOS 6502 at PC zero.
     pub fn new() -> Self {
         Self::with_variant(CpuVariant::Mos6502)
     }
 
+    /// Select a chip profile with undocumented opcodes disabled.
     pub fn with_variant(variant: CpuVariant) -> Self {
         Self::with_variant_and_undocumented(variant, false)
     }
 
+    /// Select a chip profile and optionally enable the extra opcode table.
     pub fn with_variant_and_undocumented(variant: CpuVariant, undocumented_opcodes: bool) -> Self {
         Self {
             a: 0,
@@ -173,6 +234,8 @@ impl GeneratedCpu {
         }
     }
 
+    /// Execute one instruction or pending interrupt. An unsupported opcode
+    /// returns an error after the opcode fetch has advanced the PC.
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> Result<StepResult, CpuError> {
         let starting_cycles = self.cycles;
         if let Some(interrupt) = self.pending_interrupt.take() {
@@ -294,7 +357,28 @@ impl GeneratedCpu {
         profile: GeneratedCycleProfile,
     ) -> Result<(), CpuError> {
         match operation {
-            GeneratedOperation::LoadAccumulator
+            GeneratedOperation::Shx | GeneratedOperation::Shy => {
+                let base = self.fetch_address(bus);
+                let (index, source) = if operation == GeneratedOperation::Shx {
+                    (self.y, self.x)
+                } else {
+                    (self.x, self.y)
+                };
+                let mut address = base.wrapping_add(u16::from(index));
+                self.read_cycle(bus, (base & 0xff00) | (address & 255));
+                let value = source & ((base >> 8) as u8).wrapping_add(1);
+                if address & 0xff00 != base & 0xff00 {
+                    address = (u16::from(value) << 8) | (address & 255);
+                }
+                self.write_final(bus, address, value);
+            }
+            GeneratedOperation::Anc
+            | GeneratedOperation::Alr
+            | GeneratedOperation::Arr
+            | GeneratedOperation::Axs
+            | GeneratedOperation::Lax
+            | GeneratedOperation::Discard
+            | GeneratedOperation::LoadAccumulator
             | GeneratedOperation::LoadX
             | GeneratedOperation::LoadY
             | GeneratedOperation::OrAccumulator
@@ -308,6 +392,30 @@ impl GeneratedCpu {
             | GeneratedOperation::BitTest => {
                 let value = self.read_operand(bus, mode, profile);
                 match operation {
+                    GeneratedOperation::Discard => {}
+                    GeneratedOperation::Anc => {
+                        self.a &= value;
+                        self.update_zero_and_negative(self.a);
+                        self.set_flag(FLAG_CARRY, self.a & 128 != 0);
+                    }
+                    GeneratedOperation::Alr => {
+                        self.a = self
+                            .modify_value(self.a & value, GeneratedOperation::LogicalShiftRight);
+                    }
+                    GeneratedOperation::Arr => {
+                        self.a = self.modify_value(self.a & value, GeneratedOperation::RotateRight);
+                        self.set_flag(FLAG_CARRY, self.a & 64 != 0);
+                        self.set_flag(FLAG_OVERFLOW, (self.a ^ (self.a << 1)) & 64 != 0);
+                    }
+                    GeneratedOperation::Axs => {
+                        self.compare(self.a & self.x, value);
+                        self.x = (self.a & self.x).wrapping_sub(value);
+                    }
+                    GeneratedOperation::Lax => {
+                        self.a = value;
+                        self.x = value;
+                        self.update_zero_and_negative(value);
+                    }
                     GeneratedOperation::LoadAccumulator => {
                         self.a = value;
                         self.update_zero_and_negative(value);
@@ -345,18 +453,26 @@ impl GeneratedCpu {
                     _ => unreachable!(),
                 }
             }
-            GeneratedOperation::StoreAccumulator
+            GeneratedOperation::Sax
+            | GeneratedOperation::StoreAccumulator
             | GeneratedOperation::StoreX
             | GeneratedOperation::StoreY => {
                 let address = self.store_address(bus, mode, profile);
                 let value = match operation {
                     GeneratedOperation::StoreAccumulator => self.a,
+                    GeneratedOperation::Sax => self.a & self.x,
                     GeneratedOperation::StoreX => self.x,
                     _ => self.y,
                 };
                 self.write_final(bus, address, value);
             }
-            GeneratedOperation::Increment
+            GeneratedOperation::Slo
+            | GeneratedOperation::Rla
+            | GeneratedOperation::Sre
+            | GeneratedOperation::Rra
+            | GeneratedOperation::Isc
+            | GeneratedOperation::Dcp
+            | GeneratedOperation::Increment
             | GeneratedOperation::Decrement
             | GeneratedOperation::ArithmeticShiftLeft
             | GeneratedOperation::LogicalShiftRight
@@ -540,13 +656,37 @@ impl GeneratedCpu {
                 self.read_cycle(bus, (base & 0xff00) | (effective & 0x00ff));
                 effective
             }
-            _ => unreachable!("invalid read-modify-write mode"),
+            _ => self.store_address(bus, mode, GeneratedCycleProfile::AlwaysDummy),
         };
         let old = self.read_cycle(bus, address);
         self.poll_interrupts(bus);
         self.write_cycle(bus, address, old);
-        let value = self.modify_value(old, operation);
+        use GeneratedOperation::*;
+        let first = match operation {
+            Slo => ArithmeticShiftLeft,
+            Rla => RotateLeft,
+            Sre => LogicalShiftRight,
+            Rra => RotateRight,
+            Isc => Increment,
+            Dcp => Decrement,
+            _ => operation,
+        };
+        let value = self.modify_value(old, first);
         self.write_cycle(bus, address, value);
+        match operation {
+            Rra => self.adc(value),
+            Isc => self.sbc(value),
+            Dcp => self.compare(self.a, value),
+            Slo | Rla | Sre => {
+                self.a = match operation {
+                    Slo => self.a | value,
+                    Rla => self.a & value,
+                    _ => self.a ^ value,
+                };
+                self.update_zero_and_negative(self.a);
+            }
+            _ => {}
+        }
     }
 
     fn modify_value(&mut self, value: u8, operation: GeneratedOperation) -> u8 {
@@ -727,7 +867,8 @@ impl GeneratedCpu {
             GeneratedOperation::SetDecimal => self.set_flag(FLAG_DECIMAL, true),
             GeneratedOperation::Nop => {}
             GeneratedOperation::JumpAbsolute => {
-                self.pc = self.fetch_address(bus);
+                let low = u16::from(self.fetch_byte(bus));
+                self.pc = low | (u16::from(self.fetch_byte_final(bus)) << 8);
                 return Ok(());
             }
             GeneratedOperation::JumpSubroutine => {
@@ -736,7 +877,7 @@ impl GeneratedCpu {
                 let return_address = self.pc;
                 self.push(bus, (return_address >> 8) as u8);
                 self.push(bus, return_address as u8);
-                self.pc = low | (u16::from(self.fetch_byte(bus)) << 8);
+                self.pc = low | (u16::from(self.fetch_byte_final(bus)) << 8);
                 return Ok(());
             }
             GeneratedOperation::ReturnFromSubroutine => {
@@ -745,7 +886,7 @@ impl GeneratedCpu {
                 let low = u16::from(self.pop(bus));
                 let high = u16::from(self.pop(bus));
                 let address = low | (high << 8);
-                self.read_cycle(bus, address);
+                self.read_final(bus, address);
                 self.pc = address.wrapping_add(1);
                 return Ok(());
             }

@@ -95,7 +95,9 @@ fn load_intel_hex(memory: &mut [u8], source: &str) {
             .unwrap_or_else(|| panic!("invalid Intel HEX record: {line}"));
         let bytes = record
             .as_bytes()
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| {
                 let text = std::str::from_utf8(pair).expect("record must be ASCII");
                 u8::from_str_radix(text, 16).expect("record must contain hexadecimal bytes")

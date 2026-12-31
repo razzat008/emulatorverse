@@ -1,4 +1,7 @@
-//! Shared types and interfaces for Emulatorverse.
+#![doc = include_str!("../README.md")]
+
+mod machine;
+pub use machine::{Clocked, Machine, Processor};
 
 /// A machine bus used by a 6502 CPU.
 ///

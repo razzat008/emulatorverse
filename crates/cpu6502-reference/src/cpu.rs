@@ -3,13 +3,21 @@ use std::fmt;
 
 use emulatorverse_core::Bus;
 
+/// Carry or inverted borrow.
 pub const FLAG_CARRY: u8 = 0x01;
+/// Zero result.
 pub const FLAG_ZERO: u8 = 0x02;
+/// Mask IRQs.
 pub const FLAG_INTERRUPT_DISABLE: u8 = 0x04;
+/// Enable decimal arithmetic.
 pub const FLAG_DECIMAL: u8 = 0x08;
+/// BRK/PHP marker in stacked status.
 pub const FLAG_BREAK: u8 = 0x10;
+/// Reserved status bit.
 pub const FLAG_UNUSED: u8 = 0x20;
+/// Signed arithmetic overflow.
 pub const FLAG_OVERFLOW: u8 = 0x40;
+/// Sign bit of the result.
 pub const FLAG_NEGATIVE: u8 = 0x80;
 
 /// The observable CPU state for the reference 6502.
@@ -19,11 +27,17 @@ pub const FLAG_NEGATIVE: u8 = 0x80;
 /// power-on values of all 6502-family chips.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cpu6502 {
+    /// Accumulator.
     pub a: u8,
+    /// X index register.
     pub x: u8,
+    /// Y index register.
     pub y: u8,
+    /// Stack offset in page one.
     pub sp: u8,
+    /// Packed processor flags.
     pub status: u8,
+    /// Address of the next instruction.
     pub pc: u16,
     cycles: u64,
     pending_interrupt: Option<InterruptKind>,
@@ -36,13 +50,21 @@ impl Default for Cpu6502 {
 }
 
 impl Cpu6502 {
+    /// Carry mask.
     pub const FLAG_CARRY: u8 = FLAG_CARRY;
+    /// Zero mask.
     pub const FLAG_ZERO: u8 = FLAG_ZERO;
+    /// IRQ disable mask.
     pub const FLAG_INTERRUPT_DISABLE: u8 = FLAG_INTERRUPT_DISABLE;
+    /// Decimal mode mask.
     pub const FLAG_DECIMAL: u8 = FLAG_DECIMAL;
+    /// Break marker mask.
     pub const FLAG_BREAK: u8 = FLAG_BREAK;
+    /// Reserved bit mask.
     pub const FLAG_UNUSED: u8 = FLAG_UNUSED;
+    /// Overflow mask.
     pub const FLAG_OVERFLOW: u8 = FLAG_OVERFLOW;
+    /// Negative mask.
     pub const FLAG_NEGATIVE: u8 = FLAG_NEGATIVE;
 
     /// Construct a CPU in a deterministic state suitable for loading a
@@ -1117,7 +1139,13 @@ pub struct StepResult {
 /// An error produced when the reference CPU encounters an unsupported opcode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CpuError {
-    InvalidOpcode { opcode: u8, address: u16 },
+    /// The interpreter has no implementation for this instruction.
+    InvalidOpcode {
+        /// Byte fetched from the instruction stream.
+        opcode: u8,
+        /// Address of the opcode fetch.
+        address: u16,
+    },
 }
 
 impl fmt::Display for CpuError {

@@ -2,19 +2,26 @@
 name = "emulatorverse-cpu6502"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Generated 6502, Ricoh 2A03, MOS 6507 and 6510 CPU cores with bus-cycle timing"
 
 [features]
 conformance = []
 
+[[bench]]
+name = "dispatch"
+harness = false
+
 [dependencies]
-emulatorverse-core = { path = "../core" }
+emulatorverse-core = { path = "../core", version = "0.1.0" }
 
 [build-dependencies]
-emulatorverse-codegen = { path = "../codegen" }
-emulatorverse-spec = { path = "../spec" }
+emulatorverse-codegen = { path = "../codegen", version = "=0.1.0" }
+emulatorverse-spec = { path = "../spec", version = "=0.1.0" }
 
 [dev-dependencies]
-emulatorverse-cpu6502-reference = { path = "../cpu6502-reference" }
+emulatorverse-cpu6502-reference = { path = "../cpu6502-reference", version = "0.1.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

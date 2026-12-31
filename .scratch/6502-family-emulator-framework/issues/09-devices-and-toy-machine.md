@@ -4,10 +4,10 @@
 
 **Blocked by:** 08: CPU variants and optional undocumented opcodes.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Reusable RAM, ROM, and address-decoding behavior is available through the public API.
-- [ ] A machine abstraction and scheduler advance CPU and devices together.
-- [ ] The toy machine is assembled using only public framework APIs.
-- [ ] Running a ROM image produces the expected terminal text output.
-- [ ] Integration tests verify observable machine output and device effects.
+- [x] Reusable RAM, ROM, and address-decoding behavior is available through the public API.
+- [x] A machine abstraction and scheduler advance CPU and devices together.
+- [x] The toy machine is assembled using only public framework APIs.
+- [x] Running a ROM image produces the expected terminal text output.
+- [x] Integration tests verify observable machine output and device effects.

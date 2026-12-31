@@ -3,7 +3,7 @@ use std::io::BufReader;
 use std::path::PathBuf;
 
 use emulatorverse_core::Bus;
-use emulatorverse_cpu6502::GeneratedCpu as Cpu6502;
+use emulatorverse_cpu6502::{CpuVariant, GeneratedCpu as Cpu6502};
 use serde::Deserialize;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,8 +74,19 @@ const DOCUMENTED_OPCODES: &[u8] = &[
 
 #[test]
 fn documented_opcodes_match_single_step_state_memory_and_bus_cycles() {
-    let data_directory =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/tom-harte-6502/6502/v1");
+    check_variant(CpuVariant::Mos6502, "6502");
+}
+
+#[test]
+fn ricoh_2a03_matches_nes_single_step_tests() {
+    check_variant(CpuVariant::Ricoh2A03, "nes6502");
+}
+
+fn check_variant(variant: CpuVariant, suite: &str) {
+    let data_directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/tom-harte-6502")
+        .join(suite)
+        .join("v1");
 
     for opcode in DOCUMENTED_OPCODES {
         let path = data_directory.join(format!("{opcode:02x}.json"));
@@ -89,18 +100,18 @@ fn documented_opcodes_match_single_step_state_memory_and_bus_cycles() {
             .unwrap_or_else(|error| panic!("could not parse {}: {error}", path.display()));
 
         for case in cases {
-            assert_case(*opcode, case);
+            assert_case(variant, *opcode, case);
         }
     }
 }
 
-fn assert_case(opcode: u8, case: TestCase) {
+fn assert_case(variant: CpuVariant, opcode: u8, case: TestCase) {
     let mut bus = TestBus::default();
     for (address, value) in &case.initial.ram {
         bus.memory[usize::from(*address)] = *value;
     }
 
-    let mut cpu = Cpu6502::new();
+    let mut cpu = Cpu6502::with_variant(variant);
     cpu.pc = case.initial.pc;
     cpu.sp = case.initial.s;
     cpu.a = case.initial.a;

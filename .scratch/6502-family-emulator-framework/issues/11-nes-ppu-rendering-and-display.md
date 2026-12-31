@@ -4,10 +4,10 @@
 
 **Blocked by:** 10: NES mapper-0 CPU execution.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] PPU behavior advances with the machine scheduler at scanline accuracy.
-- [ ] PPU memory/register interactions required for mapper-0 rendering work through the machine bus.
-- [ ] A mapper-0 test program produces the expected visible output.
-- [ ] The minimal frontend example displays machine output without becoming a framework GUI dependency.
-- [ ] Tests verify externally observable frame or rendering results.
+- [x] PPU behavior advances with the machine scheduler at scanline accuracy.
+- [x] PPU memory/register interactions required for mapper-0 rendering work through the machine bus.
+- [x] A mapper-0 test program produces the expected visible output.
+- [x] The minimal frontend example displays machine output without becoming a framework GUI dependency.
+- [x] Tests verify externally observable frame or rendering results.

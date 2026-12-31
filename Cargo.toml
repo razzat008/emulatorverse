@@ -8,9 +8,12 @@ members = [
     "crates/devices",
     "machines/toy",
     "machines/nes",
+    "machines/atari2600",
 ]
 resolver = "2"
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
+repository = "https://github.com/razzat008/emulatorverse"

@@ -2,6 +2,9 @@
 name = "emulatorverse-codegen"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Build-time Rust dispatch generator for the Emulatorverse 6502 family"
 
 [dependencies]
-emulatorverse-spec = { path = "../spec" }
+emulatorverse-spec = { path = "../spec", version = "=0.1.0" }

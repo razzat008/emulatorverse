@@ -4,10 +4,10 @@
 
 **Blocked by:** 14: Common mappers and playable NES acceptance.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The second machine target is selected from the planned candidates with its timing and API needs understood.
-- [ ] The machine is implemented using only public framework APIs.
-- [ ] It runs something recognizable and has externally observable acceptance tests.
-- [ ] API friction and required changes are recorded in the API review.
-- [ ] Necessary API changes are implemented without weakening the NES or CPU conformance tests.
+- [x] The second machine target is selected from the planned candidates with its timing and API needs understood.
+- [x] The machine is implemented using only public framework APIs.
+- [x] It runs something recognizable and has externally observable acceptance tests.
+- [x] API friction and required changes are recorded in the API review.
+- [x] Necessary API changes are implemented without weakening the NES or CPU conformance tests.

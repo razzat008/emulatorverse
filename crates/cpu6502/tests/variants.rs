@@ -71,7 +71,7 @@ fn two_a03_ignores_decimal_mode_for_sbc() {
 #[test]
 fn undocumented_opcode_dispatch_is_runtime_opt_in() {
     let mut bus = TestBus::default();
-    bus.memory[0x8000..0x8002].copy_from_slice(&[0xa7, 0x10]); // undocumented LDA zp,X
+    bus.memory[0x8000..0x8002].copy_from_slice(&[0xa7, 0x10]); // undocumented LAX zp
     bus.memory[0x0010] = 0x42;
 
     let mut documented_cpu = GeneratedCpu::new();
@@ -83,6 +83,7 @@ fn undocumented_opcode_dispatch_is_runtime_opt_in() {
     opted_in_cpu.x = 0;
     opted_in_cpu.step(&mut bus).unwrap();
     assert_eq!(opted_in_cpu.a, 0x42);
+    assert_eq!(opted_in_cpu.x, 0x42);
 }
 
 #[test]

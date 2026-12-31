@@ -4,9 +4,9 @@
 
 **Blocked by:** 10: NES mapper-0 CPU execution.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Controller input is exposed through the NES machine and read with the expected serial behavior.
-- [ ] OAM DMA transfers the expected data to PPU-visible sprite memory.
-- [ ] DMA stalls CPU progress according to the resolved RDY/bus contract.
-- [ ] Tests assert externally visible input and transfer results, including relevant cycle behavior.
+- [x] Controller input is exposed through the NES machine and read with the expected serial behavior.
+- [x] OAM DMA transfers the expected data to PPU-visible sprite memory.
+- [x] DMA stalls CPU progress according to the resolved RDY/bus contract.
+- [x] Tests assert externally visible input and transfer results, including relevant cycle behavior.

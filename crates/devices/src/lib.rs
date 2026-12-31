@@ -1,4 +1,7 @@
-//! Reusable devices for 6502-family machines.
+#![doc = include_str!("../README.md")]
+
+mod memory;
+pub use memory::{AddressRange, Ram, Rom};
 
 /// The on-chip I/O port of the MOS 6510, exposed as a small machine-mapped
 /// device. A machine decides which addresses select this port and supplies
@@ -11,6 +14,7 @@ pub struct Mos6510Port {
 }
 
 impl Mos6510Port {
+    /// Read direction bits (even register) or the combined pin state (odd).
     pub fn read(&self, register: u8) -> u8 {
         match register & 1 {
             0 => self.data_direction,
@@ -20,6 +24,7 @@ impl Mos6510Port {
         }
     }
 
+    /// Write the direction mask (even) or output latch (odd).
     pub fn write(&mut self, register: u8, value: u8) {
         match register & 1 {
             0 => self.data_direction = value,
@@ -27,10 +32,12 @@ impl Mos6510Port {
         }
     }
 
+    /// Set the external levels sampled on pins configured as inputs.
     pub fn set_input_pins(&mut self, value: u8) {
         self.input_pins = value;
     }
 
+    /// Return the high outputs, masking out all inputs.
     pub fn output_pins(&self) -> u8 {
         self.output_latch & self.data_direction
     }

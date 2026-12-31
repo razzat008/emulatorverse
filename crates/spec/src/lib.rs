@@ -1,16 +1,20 @@
-//! Internal CPU specification model and parser.
-//!
-//! This crate is intentionally unstable and is not part of the public v1 API.
+#![doc = include_str!("../README.md")]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::Path;
 
+/// Bundled source shared by the generator, the CPU build and parser tests.
+pub const SPEC_6502: &str = include_str!("../6502.spec");
+
 /// A location in a source spec, using one-based line and column numbers.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SourceLocation {
+    /// Diagnostic filename or caller-supplied source label.
     pub source: String,
+    /// One-based source line.
     pub line: usize,
+    /// One-based position on the line.
     pub column: usize,
 }
 
@@ -27,7 +31,9 @@ impl SourceLocation {
 /// A parser or model-validation diagnostic.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpecError {
+    /// Source position of the offending declaration or token.
     pub location: SourceLocation,
+    /// Human-readable description of the problem.
     pub message: String,
 }
 
@@ -44,107 +50,180 @@ impl fmt::Display for SpecError {
 impl std::error::Error for SpecError {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Index register used for address calculation.
 pub enum Register {
+    /// X index.
     X,
+    /// Y index.
     Y,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// How an instruction finds its operand.
 pub enum AddressRule {
+    /// No explicit operand.
     Implied,
+    /// Operate directly on A.
     Accumulator,
+    /// Literal byte following the opcode.
     Immediate,
+    /// Eight-bit address.
     ZeroPage,
+    /// Indexed address that wraps in page zero.
     ZeroPageIndex(Register),
+    /// Little-endian 16-bit address.
     Absolute,
+    /// Add an index to the absolute address.
     AbsoluteIndex(Register),
+    /// Index the pointer before dereferencing it.
     IndexedIndirect,
+    /// Add Y after dereferencing a zero-page pointer.
     IndirectIndexed,
+    /// Dereference a zero-page pointer then apply the named index.
     ZeroPagePointerIndex(Register),
+    /// Indirect addressing rule.
     Indirect,
+    /// Signed displacement from the following instruction.
     Relative,
+    /// Jump through the supplied pointer.
     Pointer,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// Bus sequence selected for an addressing mode and access category.
 pub enum CycleProfile {
+    /// This access is forbidden for the mode.
     Invalid,
+    /// Ordinary access with no conditional penalty.
     Standard,
+    /// Add a read when indexing crosses a page.
     PageCrossPenalty,
+    /// Issue the intermediate read even without a page crossing.
     AlwaysDummy,
+    /// Read, write the original byte, then write the result.
     ReadModifyWrite,
+    /// Perform a zero-page indexing read before modification.
     IndexingDummyThenOldAndNewWrite,
+    /// Perform an absolute indexing read before modification.
     AbsoluteIndexedDummyThenOldAndNewWrite,
+    /// Branch timing depends on direction taken and page crossing.
     Branch,
+    /// Special sequence identified by its source name.
     Named(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Selects which mode profile or control sequence an operation needs.
 pub enum AccessCategory {
+    /// Fetch an operand.
     Read,
+    /// Store one byte.
     Write,
+    /// Update an operand in place.
     ReadModifyWrite,
+    /// Conditional transfer of control.
     Branch,
+    /// Special sequence such as stack access or a jump.
     Control,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// Named addressing rule with a timing profile for each access kind.
 pub struct ModeDecl {
+    /// Mode identifier used in opcode declarations.
     pub name: String,
+    /// Operand calculation.
     pub address: AddressRule,
+    /// Read timing.
     pub read: CycleProfile,
+    /// Store timing.
     pub write: CycleProfile,
+    /// Read-modify-write timing.
     pub rmw: CycleProfile,
+    /// Declaration position.
     pub location: SourceLocation,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// Instruction semantics independent of an opcode or addressing mode.
 pub struct OperationDecl {
+    /// Mnemonic referenced by opcodes.
     pub name: String,
+    /// Bus access required by the operation.
     pub category: AccessCategory,
+    /// Identifier resolved by the Rust generator.
     pub semantics: String,
+    /// Declared status flags affected by execution.
     pub flags: Vec<String>,
+    /// Declaration position.
     pub location: SourceLocation,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// Binding between an instruction byte, operation and mode.
 pub struct OpcodeDecl {
+    /// Encoded instruction byte.
     pub byte: u8,
+    /// Operation name.
     pub operation: String,
+    /// Addressing mode name.
     pub mode: String,
+    /// Declared base cycles before conditional penalties.
     pub cycles: u8,
+    /// Declaration position.
     pub location: SourceLocation,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// One edit in a variant overlay.
 pub enum OverlayChange {
+    /// Introduce a previously unused byte.
     Add(OpcodeDecl),
+    /// Substitute the binding for an existing byte.
     Replace(OpcodeDecl),
+    /// Remove a binding.
     Remove {
+        /// Byte to unbind.
         byte: u8,
+        /// Position of the byte in the source.
         location: SourceLocation,
     },
+    /// Override a CPU feature.
     SetFeature {
+        /// Feature key.
         name: String,
+        /// Feature value as written.
         value: String,
+        /// Position of the feature name.
         location: SourceLocation,
     },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// Named list of changes relative to a CPU profile.
 pub struct VariantOverlay {
+    /// Derived chip name.
     pub name: String,
+    /// Parent chip name.
     pub base: String,
+    /// Edits in declaration order.
     pub changes: Vec<OverlayChange>,
+    /// Declaration position.
     pub location: SourceLocation,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
+/// Parsed CPU declarations used as generator input.
 pub struct CpuSpec {
+    /// Addressing modes.
     pub modes: Vec<ModeDecl>,
+    /// Named operation semantics.
     pub operations: Vec<OperationDecl>,
+    /// Documented opcode bindings.
     pub opcodes: Vec<OpcodeDecl>,
+    /// Separate, opt-in bindings.
     pub undocumented_opcodes: Vec<OpcodeDecl>,
+    /// Chip-specific edits.
     pub overlays: Vec<VariantOverlay>,
 }
 
@@ -1120,7 +1199,7 @@ mod tests {
 
     #[test]
     fn variant_features_inherit_and_apply_overlay_values() {
-        let spec = parse("6502.spec", include_str!("../../../specs/6502.spec")).unwrap();
+        let spec = parse("6502.spec", SPEC_6502).unwrap();
 
         let two_a03 = spec.variant_features("2a03").unwrap();
         assert_eq!(two_a03.get("decimal").map(String::as_str), Some("false"));
@@ -1208,7 +1287,7 @@ overlay 2a03 on 6502 {
 
     #[test]
     fn checked_in_base_spec_parses() {
-        let spec = parse("specs/6502.spec", include_str!("../../../specs/6502.spec")).unwrap();
+        let spec = parse("6502.spec", SPEC_6502).unwrap();
         assert_eq!(spec.opcodes.len(), 151);
         assert_eq!(spec.overlays.len(), 3);
         let indirect_y = spec

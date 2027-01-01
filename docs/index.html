@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Emulatorverse: 6502 emulators in Rust</title>
+<meta name="claude:search" content="A one-page guide to Emulatorverse, a Rust framework for building 6502 emulators. It explains how the project works and how to run the toy, NES and Atari 2600 machines, with a hand-drawn cream and orange look.">
+<link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#fbf7ec;--ink:#222;--accent:#b93d19;--code:#1d211e;--codeink:#bfe3c0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#191c1a;--ink:#f2eee3;--accent:#ff8a63;--code:#0c0e0d}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#191c1a;--ink:#f2eee3;--accent:#ff8a63;--code:#0c0e0d}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.15rem/1.6 "Comic Neue",cursive}
+main{max-width:44rem;margin:auto;padding:2rem 1.25rem}
+svg{width:100%;height:auto;display:block}
+h1{font-size:2rem;line-height:1.2}h2{margin-top:3rem;border-bottom:3px solid var(--accent)}
+a{color:var(--accent)}
+pre{background:var(--code);color:var(--codeink);padding:1rem;border-radius:10px;overflow-x:auto;font-size:.85rem}
+code{font-family:"JetBrains Mono",monospace;font-size:.9em}
+</style></head><body><main>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240"  role="img" aria-label="emulatorverse">
+  <defs>
+    <filter id="wobble" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7"/>
+      <feDisplacementMap in="SourceGraphic" scale="5" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+  <rect  rx="16" fill="#fbf7ec"/>
+  <g filter="url(#wobble)" fill="none" stroke="#222" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- orbit, back half -->
+    <path d="M38 128 C40 92 175 66 196 96" stroke="#e4572e"/>
+    <!-- handheld -->
+    <path d="M70 42 Q68 36 78 36 L160 38 Q168 38 167 48 L165 188 Q164 208 144 206 L80 204 Q69 204 70 192 Z" fill="#fff"/>
+    <path d="M73 45 L75 199 M76 40 L162 42" stroke-width="1.5"/>
+    <path d="M83 52 L153 54 L151 112 L84 110 Z" fill="#bfe3c0"/>
+    <path d="M91 70 L104 58 M93 82 L116 61" stroke-width="2"/>
+    <!-- d-pad and buttons -->
+    <path d="M92 140 h10 v-10 h11 v10 h10 v11 h-10 v10 h-11 v-10 h-10 Z" fill="#222"/>
+    <circle cx="146" cy="140" r="8" fill="#e4572e"/>
+    <circle cx="134" cy="162" r="8" fill="#e4572e"/>
+    <path d="M102 184 l12 -5 M121 185 l12 -5 M140 196 l12 -10 M147 199 l10 -8"/>
+    <!-- orbit, front half -->
+    <path d="M38 128 C32 168 190 135 202 108 Q206 100 196 96" stroke="#e4572e"/>
+    <!-- stars -->
+    <path d="M38 48 v18 M29 57 h18 M197 170 v16 M189 178 h16 M588 52 v18 M579 61 h18"/>
+    <!-- underline -->
+    <path d="M232 154 Q360 141 598 150 M258 164 Q390 155 560 162" stroke="#e4572e"/>
+  </g>
+  <text x="228" y="136" font-family="'Comic Sans MS','Chalkboard SE','Comic Neue',cursive" font-size="54" font-weight="bold" fill="#222" textLength="380" lengthAdjust="spacingAndGlyphs">emulatorverse</text>
+</svg>
+
+<h1>Build emulators for 6502 computers and consoles in Rust</h1>
+<p>Emulatorverse generates a CPU core from a readable specification, so you can focus on the hardware that makes each machine different. <a href="https://github.com/razzat008/emulatorverse">View the code on GitHub</a>.</p>
+
+<h2>How it works</h2>
+<p>The specification describes each instruction in one line:</p>
+<pre><code>opcode 0xA9 = LDA immediate cycles 2;</code></pre>
+<p>Opcode <code>0xA9</code> loads the next byte into the accumulator in two clock cycles. During a Cargo build, these lines become Rust code. The CPU then talks to a bus, where each machine decides which addresses are RAM, ROM or devices.</p>
+<p>Tests compare the generated CPU with a handwritten one, including the order of bus reads and writes.</p>
+
+<h2>Get started</h2>
+<p>Install <a href="https://rustup.rs/">Rust and Cargo</a>, then:</p>
+<pre><code>git clone https://github.com/razzat008/emulatorverse.git
+cd emulatorverse</code></pre>
+
+<h3>Toy machine</h3>
+<p>Boots a 6502 ROM and prints <code>Hello, Emulatorverse!</code></p>
+<pre><code>cargo run -q -p emulatorverse-machine-toy</code></pre>
+<p>To run your own 256-byte image, add <code>-- path/to/demo.rom</code>.</p>
+
+<h3>NES</h3>
+<p>Install the SDL2 development libraries (<code>libsdl2-dev</code> on Debian), then play the included game, Meteor Scoop:</p>
+<pre><code>cargo run --release -p emulatorverse-machine-nes --features desktop --bin play</code></pre>
+<p>Arrow keys move, Z and X are A and B, right Shift is Select, Enter is Start and Escape quits. To play a cartridge you own, add <code>-- path/to/game.nes</code>. It supports NTSC iNES mappers 0, 2 and 3. Graphics and sound are approximate in places, and saves aren’t kept. See the <a href="https://github.com/razzat008/emulatorverse/blob/HEAD/machines/nes/README.md">NES guide</a>.</p>
+
+<h3>Atari 2600</h3>
+<p>Draws a rocket in your terminal, one scanline at a time.</p>
+<pre><code>cargo run -q -p emulatorverse-machine-atari2600</code></pre>
+
+<h2>Build your own machine</h2>
+<p>Use <code>emulatorverse-core</code>, <code>emulatorverse-cpu6502</code> and <code>emulatorverse-devices</code>. This example counts to 10 in 147 emulated cycles:</p>
+<pre><code>cargo run -p emulatorverse-machine-toy --example counter</code></pre>
+<p>Then follow the <a href="https://github.com/razzat008/emulatorverse/blob/HEAD/docs/tutorial.md">tutorial: add a new machine in an afternoon</a>.</p>
+
+<h2>Run the tests</h2>
+<pre><code>cargo test --workspace</code></pre>
+<p>No external test data is needed by default. For conformance tests, see the <a href="https://github.com/razzat008/emulatorverse/blob/HEAD/tests/README.md">test data guide</a>.</p>
+<p>Code and documentation are <a href="https://github.com/razzat008/emulatorverse/blob/HEAD/LICENSE">MIT licensed</a>. External test data has its own terms.</p>
+</main></body></html>

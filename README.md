@@ -1,5 +1,11 @@
 <p align="center"><img src="./emulatorverse-logo.svg" alt="emulatorverse" width="640"></p>
 
+
+
+https://github.com/user-attachments/assets/e5e6d5fe-1a5a-4690-b5f4-322c302585cb
+
+
+
 **emulatorverse** is a Rust framework for building emulators of retro computers and consoles based on the 6502 family of processors. It generates a CPU core from a readable specification so you can focus on the hardware that makes each machine different.
 
 **Current status:** The [toy machine](machines/toy/) boots a 6502 ROM and prints to the terminal. The [NES emulator](machines/nes/) runs NTSC iNES cartridges with mappers 0, 2, and 3. It includes an original game, *Meteor Scoop*.
